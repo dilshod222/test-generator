@@ -1,0 +1,21 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<h2>Test bankni o‘chirish</h2>
+
+<p>
+    Rostdan ham <b>{{ question_set.title }}</b> test bankini o‘chirmoqchimisiz?
+</p>
+
+<p>
+    Diqqat: bu test bank ichidagi savollar va undan yaratilgan random variantlar ham o‘chadi.
+</p>
+
+<form method="post">
+    {% csrf_token %}
+    <button type="submit">Ha, o‘chirish</button>
+    <a href="{% url 'question_set_detail' question_set.id %}">Bekor qilish</a>
+</form>
+
+{% endblock %}

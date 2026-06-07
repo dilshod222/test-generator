@@ -1,0 +1,39 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<h2>Yaratilgan random variantlar</h2>
+
+{% if generated_tests %}
+    <table border="1" cellpadding="8" cellspacing="0" width="100%">
+        <tr>
+            <th>ID</th>
+            <th>Nomi</th>
+            <th>Savollar</th>
+            <th>Variantlar</th>
+            <th>Amallar</th>
+        </tr>
+
+        {% for test in generated_tests %}
+            <tr>
+                <td>{{ test.id }}</td>
+                <td>
+                    <a href="{% url 'generated_test_detail' test.id %}">
+                        {{ test.title }}
+                    </a>
+                </td>
+                <td>{{ test.question_count }}</td>
+                <td>{{ test.variant_count }}</td>
+                <td>
+                    <a href="{% url 'generated_test_detail' test.id %}">Ko‘rish</a> |
+                    <a href="{% url 'generated_test_edit' test.id %}">Edit / Regenerate</a> |
+                    <a href="{% url 'generated_test_delete' test.id %}">Delete</a>
+                </td>
+            </tr>
+        {% endfor %}
+    </table>
+{% else %}
+    <p>Hozircha random variantlar yo‘q.</p>
+{% endif %}
+
+{% endblock %}

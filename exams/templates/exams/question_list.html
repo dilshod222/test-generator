@@ -1,0 +1,38 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<h2>Savollar ro‘yxati</h2>
+
+<a class="btn" href="{% url 'question_create' %}">Yangi savol qo‘shish</a>
+
+{% if questions %}
+    <table border="1" cellpadding="8" cellspacing="0" width="100%">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Fan</th>
+                <th>Savol</th>
+                <th>To‘g‘ri javob</th>
+                <th>Amal</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for question in questions %}
+                <tr>
+                    <td>{{ question.id }}</td>
+                    <td>{{ question.subject }}</td>
+                    <td>{{ question.text|truncatechars:80 }}</td>
+                    <td>{{ question.correct_answer }}</td>
+                    <td>
+                        <a href="{% url 'question_delete' question.id %}">O‘chirish</a>
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <p>Hozircha savollar yo‘q.</p>
+{% endif %}
+
+{% endblock %}

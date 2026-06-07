@@ -1,0 +1,22 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<h2>Edit / Regenerate</h2>
+
+<p>
+    <b>{{ generated_test.title }}</b>
+</p>
+
+<p>
+    Diqqat: saqlasangiz, eski random tartib o‘chadi va variantlar qaytadan generatsiya qilinadi.
+</p>
+
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+
+    <button type="submit">Qayta generatsiya qilish</button>
+</form>
+
+{% endblock %}

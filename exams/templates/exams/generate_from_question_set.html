@@ -1,0 +1,19 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<h2>Random variant yaratish</h2>
+
+<p>
+    <b>Test bank:</b> {{ question_set.title }} <br>
+    <b>Savollar soni:</b> {{ question_set.questions.count }}
+</p>
+
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+
+    <button type="submit">Variantlarni yaratish</button>
+</form>
+
+{% endblock %}

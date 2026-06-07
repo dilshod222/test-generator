@@ -1,0 +1,45 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<h2>{{ generated_test.title }}</h2>
+
+<p>
+    <b>Fan:</b> {{ generated_test.subject }} <br>
+    <b>Savollar soni:</b> {{ generated_test.question_count }} <br>
+    <b>Variantlar soni:</b> {{ generated_test.variant_count }}
+</p>
+
+{% for variant in variants %}
+
+    <div class="variant-box">
+        <h3>Variant {{ variant.variant_number }}</h3>
+
+        {% for question in variant.questions.all|dictsort:"order" %}
+            <div class="question">
+                <p>
+                    <b>{{ question.order }}.</b>
+                    {{ question.text }}
+                </p>
+
+                <p>A) {{ question.option_a }}</p>
+                <p>B) {{ question.option_b }}</p>
+                <p>C) {{ question.option_c }}</p>
+                <p>D) {{ question.option_d }}</p>
+            </div>
+        {% endfor %}
+
+        <div class="answer-key">
+            <b>Javoblar kaliti:</b>
+            <br>
+
+            {% for question in variant.questions.all|dictsort:"order" %}
+                {{ question.order }}-{{ question.correct_answer }}
+                {% if not forloop.last %}, {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+
+{% endfor %}
+
+{% endblock %}

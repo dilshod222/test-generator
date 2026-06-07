@@ -1,0 +1,93 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<div class="glass-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h1 class="page-title mb-1">
+                <i class="bi bi-clipboard2-check text-primary"></i>
+                Tekshiruv natijasi
+            </h1>
+            <p class="page-subtitle mb-0">{{ generated_test.title }}</p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary" href="{% url 'scan_report_download' generated_test.id %}">
+                <i class="bi bi-file-earmark-excel"></i> Excel hisobot
+            </a>
+            <a class="btn btn-outline-primary" href="{% url 'scan_answer_sheet' generated_test.id %}">
+                Yana tekshirish
+            </a>
+            <a class="btn btn-outline-secondary" href="{% url 'generated_test_detail' generated_test.id %}">
+                Testga qaytish
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">{{ grade_result.variant_number }}</div>
+            <div class="stat-label">Variant</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">{{ grade_result.correct_count }}</div>
+            <div class="stat-label">To‘g‘ri</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">{{ grade_result.wrong_count }}</div>
+            <div class="stat-label">Xato</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">{{ grade_result.percent }}%</div>
+            <div class="stat-label">Natija</div>
+        </div>
+    </div>
+</div>
+
+<div class="soft-card p-3 p-lg-4">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Savol</th>
+                    <th>O‘quvchi javobi</th>
+                    <th>To‘g‘ri javob</th>
+                    <th>Holat</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in grade_result.rows %}
+                    <tr>
+                        <td class="fw-bold">{{ row.question_number }}</td>
+                        <td>{{ row.student_answer }}</td>
+                        <td>{{ row.correct_answer }}</td>
+                        <td>
+                            {% if row.status == "correct" %}
+                                <span class="badge text-bg-success">To‘g‘ri</span>
+                            {% elif row.status == "wrong" %}
+                                <span class="badge text-bg-danger">Xato</span>
+                            {% elif row.status == "blank" %}
+                                <span class="badge text-bg-warning">Bo‘sh</span>
+                            {% elif row.status == "multiple" %}
+                                <span class="badge text-bg-secondary">Ikkita belgilangan</span>
+                            {% else %}
+                                <span class="badge text-bg-light">{{ row.status }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}

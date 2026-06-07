@@ -1,0 +1,22 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<h2>Savolni o‘chirish</h2>
+
+<p>Rostdan ham ushbu savolni o‘chirmoqchimisiz?</p>
+
+<p>
+    <b>{{ question.text }}</b>
+</p>
+
+<form method="post">
+    {% csrf_token %}
+    <button type="submit">Ha, o‘chirish</button>
+
+    {% if question_set %}
+        <a href="{% url 'question_set_detail' question_set.id %}">Bekor qilish</a>
+    {% endif %}
+</form>
+
+{% endblock %}

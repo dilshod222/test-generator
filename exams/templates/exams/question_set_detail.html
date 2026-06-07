@@ -1,0 +1,284 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<style>
+    .question-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 18px;
+        padding: 18px;
+        margin-bottom: 16px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.04);
+        transition: 0.2s ease;
+    }
+
+    .question-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.08);
+    }
+
+    .question-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin-bottom: 12px;
+    }
+
+    .question-number-badge {
+        min-width: 34px;
+        height: 34px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #2563eb, #4f46e5);
+        color: white;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        box-shadow: 0 8px 18px rgba(37, 99, 235, 0.22);
+    }
+
+    .question-rendered {
+        flex: 1;
+        font-size: 15px;
+        line-height: 1.45;
+    }
+
+    .question-rendered p {
+        margin: 0 0 6px 0;
+    }
+
+    .question-rendered img {
+        max-width: 100%;
+        height: auto;
+        border-radius: 8px;
+        margin-top: 6px;
+    }
+
+    .options-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 12px;
+    }
+
+    .option-preview {
+        border: 1px solid #e5e7eb;
+        background: #f8fafc;
+        border-radius: 14px;
+        padding: 10px 12px;
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        min-height: 48px;
+    }
+
+    .option-letter {
+        min-width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1d4ed8;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+    }
+
+    .option-content {
+        flex: 1;
+        line-height: 1.35;
+    }
+
+    .option-content p {
+        margin: 0;
+    }
+
+    .option-content img {
+        max-width: 100%;
+        height: auto;
+        border-radius: 6px;
+    }
+
+    .question-footer {
+        border-top: 1px solid #eef2f7;
+        margin-top: 14px;
+        padding-top: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .correct-answer-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-weight: 700;
+        font-size: 13px;
+    }
+
+    @media (max-width: 768px) {
+        .options-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<div class="glass-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h1 class="page-title mb-1">{{ question_set.title }}</h1>
+            <p class="page-subtitle mb-0">
+                {{ question_set.get_subject_display }} · {{ questions.count }} ta savol
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary" href="{% url 'question_create' question_set.id %}">
+                <i class="bi bi-plus-lg"></i> Savol qo‘shish
+            </a>
+
+            <a class="btn btn-outline-primary" href="{% url 'generate_from_question_set' question_set.id %}">
+                <i class="bi bi-shuffle"></i> Random variant
+            </a>
+
+            <a class="btn btn-outline-secondary" href="{% url 'question_set_edit' question_set.id %}">
+                <i class="bi bi-pencil"></i> Edit
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="soft-card p-3 p-lg-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="mb-0">
+                    <i class="bi bi-list-check text-primary"></i> Savollar
+                </h4>
+
+                <span class="badge rounded-pill badge-soft">
+                    {{ questions.count }} ta savol
+                </span>
+            </div>
+
+            {% if questions %}
+                {% for question in questions %}
+                    <div class="question-card">
+                        <div class="question-header">
+                            <div class="question-number-badge">
+                                {{ forloop.counter }}
+                            </div>
+
+                            <div class="question-rendered">
+                                {{ question.text|safe }}
+                            </div>
+                        </div>
+
+                        {% if question.image %}
+                            <div class="mb-3">
+                                <img src="{{ question.image.url }}" style="max-width: 100%; height: auto; border-radius: 10px;">
+                            </div>
+                        {% endif %}
+
+                        <div class="options-grid">
+                            <div class="option-preview">
+                                <div class="option-letter">A</div>
+                                <div class="option-content">
+                                    {{ question.option_a|safe }}
+                                </div>
+                            </div>
+
+                            <div class="option-preview">
+                                <div class="option-letter">B</div>
+                                <div class="option-content">
+                                    {{ question.option_b|safe }}
+                                </div>
+                            </div>
+
+                            <div class="option-preview">
+                                <div class="option-letter">C</div>
+                                <div class="option-content">
+                                    {{ question.option_c|safe }}
+                                </div>
+                            </div>
+
+                            <div class="option-preview">
+                                <div class="option-letter">D</div>
+                                <div class="option-content">
+                                    {{ question.option_d|safe }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="question-footer">
+                            <div class="correct-answer-pill">
+                                <i class="bi bi-check-circle-fill"></i>
+                                To‘g‘ri javob: {{ question.correct_answer }}
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <a class="btn btn-sm btn-outline-secondary" href="{% url 'question_edit' question.id %}">
+                                    <i class="bi bi-pencil"></i> Edit
+                                </a>
+
+                                <a class="btn btn-sm btn-outline-danger" href="{% url 'question_delete' question.id %}">
+                                    <i class="bi bi-trash"></i> Delete
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="bi bi-journal-plus display-4 text-primary"></i>
+                    <h4 class="mt-3">Savollar yo‘q</h4>
+                    <p class="text-muted">Bu test bankka savol qo‘shing.</p>
+                    <a class="btn btn-primary" href="{% url 'question_create' question_set.id %}">
+                        Savol qo‘shish
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="soft-card p-4">
+            <h4 class="mb-3">
+                <i class="bi bi-shuffle text-primary"></i> Random variantlar
+            </h4>
+
+            {% if generated_tests %}
+                <div class="list-group list-group-flush">
+                    {% for test in generated_tests %}
+                        <a href="{% url 'generated_test_detail' test.id %}" class="list-group-item list-group-item-action px-0">
+                            <div class="fw-bold">{{ test.title }}</div>
+                            <small class="text-muted">
+                                {{ test.question_count }} savol · {{ test.variant_count }} variant
+                            </small>
+                        </a>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-muted mb-3">Hali random variant yaratilmagan.</p>
+
+                {% if questions %}
+                    <a class="btn btn-outline-primary w-100" href="{% url 'generate_from_question_set' question_set.id %}">
+                        <i class="bi bi-shuffle"></i> Random variant yaratish
+                    </a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% endblock %}

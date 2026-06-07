@@ -1,0 +1,92 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<div class="glass-card p-4 mb-4">
+    <h1 class="page-title mb-1">
+        <i class="bi bi-upc-scan text-primary"></i>
+        Javoblar varaqasini tekshirish
+    </h1>
+    <p class="page-subtitle mb-0">
+        Skaner qilingan yoki rasmga olingan answer sheet’ni yuklang.
+    </p>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="soft-card p-4">
+            <div class="mb-4">
+                <h5 class="fw-bold mb-2">Test ma’lumotlari</h5>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="stat-card">
+                            <div class="stat-value">{{ generated_test.question_count }}</div>
+                            <div class="stat-label">Savol</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="stat-card">
+                            <div class="stat-value">{{ generated_test.variant_count }}</div>
+                            <div class="stat-label">Variant</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="stat-card">
+                            <div class="stat-value">OMR</div>
+                            <div class="stat-label">Tekshiruv</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+
+                <div class="mb-3">
+                    <label for="{{ form.image.id_for_label }}">Javoblar varaqasi rasmi:</label>
+                    {{ form.image }}
+
+                    {% if form.image.errors %}
+                        <div class="text-danger small mt-1">
+                            {{ form.image.errors }}
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if form.non_field_errors %}
+                    <div class="text-danger">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check2-circle"></i> Tekshirish
+                    </button>
+                    <a class="btn btn-outline-secondary" href="{% url 'generated_test_detail' generated_test.id %}">
+                        Ortga qaytish
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="soft-card p-4">
+            <h5 class="fw-bold mb-3">
+                <i class="bi bi-info-circle text-primary"></i>
+                Rasm sifati bo‘yicha talab
+            </h5>
+
+            <ul class="text-muted mb-0">
+                <li>Varaq to‘liq ko‘rinsin.</li>
+                <li>Rasm qiyshiq bo‘lmasin.</li>
+                <li>Yorug‘lik normal bo‘lsin.</li>
+                <li>Bubble’lar aniq bo‘yalgan bo‘lsin.</li>
+                <li>Hozircha JPG/PNG format tavsiya qilinadi.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

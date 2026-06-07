@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <title>Test Generator</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --soft-bg: #f5f7fb;
+            --card-border: rgba(15, 23, 42, 0.08);
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+        }
+
+        body {
+            background:
+                radial-gradient(circle at top left, rgba(37, 99, 235, 0.10), transparent 35%),
+                linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+            color: var(--text-main);
+            min-height: 100vh;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        .app-navbar {
+            backdrop-filter: blur(14px);
+            background: rgba(255, 255, 255, 0.86);
+            border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+            box-shadow: 0 12px 35px rgba(15, 23, 42, 0.05);
+        }
+
+        .brand-badge {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #2563eb, #7c3aed);
+            color: white;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 25px rgba(37, 99, 235, 0.25);
+        }
+
+        .page-shell {
+            max-width: 1220px;
+            margin: 0 auto;
+            padding: 28px 16px 60px;
+            animation: fadeUp 0.35s ease both;
+        }
+
+        @keyframes fadeUp {
+            from {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            box-shadow: 0 18px 45px rgba(15, 23, 42, 0.06);
+        }
+
+        .soft-card {
+            background: white;
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            box-shadow: 0 14px 35px rgba(15, 23, 42, 0.05);
+            transition: 0.2s ease;
+        }
+
+        .soft-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 18px 45px rgba(15, 23, 42, 0.09);
+        }
+
+        .page-title {
+            font-weight: 800;
+            letter-spacing: -0.03em;
+        }
+
+        .page-subtitle {
+            color: var(--text-muted);
+        }
+
+        .btn {
+            border-radius: 12px;
+            font-weight: 600;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            border: none;
+            box-shadow: 0 10px 22px rgba(37, 99, 235, 0.20);
+        }
+
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #1d4ed8, #4338ca);
+        }
+
+        .btn-outline-primary {
+            border-color: rgba(37, 99, 235, 0.45);
+        }
+
+        .stat-card {
+            border-radius: 18px;
+            padding: 18px;
+            background: linear-gradient(180deg, #ffffff, #f8fafc);
+            border: 1px solid var(--card-border);
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .stat-label {
+            color: var(--text-muted);
+            font-size: 14px;
+            margin-top: 6px;
+        }
+
+        .table {
+            vertical-align: middle;
+        }
+
+        .table thead th {
+            background: #f8fafc;
+            color: #334155;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .badge-soft {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+        }
+
+        .form-control,
+        .form-select,
+        input[type="text"],
+        input[type="number"],
+        input[type="email"],
+        input[type="password"],
+        input[type="file"],
+        select,
+        textarea {
+            border-radius: 12px !important;
+            border: 1px solid #dbe3ef !important;
+            padding: 10px 12px !important;
+            box-shadow: none !important;
+        }
+
+        input[type="file"] {
+            background: #f8fafc;
+        }
+
+        label {
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 5px;
+        }
+
+        .alert {
+            border-radius: 16px;
+            border: none;
+        }
+
+        .question-preview {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 14px;
+        }
+
+        .option-row {
+            display: flex;
+            gap: 8px;
+            align-items: flex-start;
+            margin: 4px 0;
+        }
+
+        .option-label,
+        .question-number {
+            min-width: 32px;
+            font-weight: 800;
+            color: #1e293b;
+        }
+
+        .option-content p,
+        .question-content p {
+            margin: 0;
+        }
+
+        .answer-key {
+            background: #f8fafc;
+            border: 1px dashed #cbd5e1;
+            border-radius: 16px;
+            padding: 12px;
+        }
+
+        .nav-link {
+            font-weight: 600;
+            color: #475569;
+        }
+
+        .nav-link:hover {
+            color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg sticky-top app-navbar">
+    <div class="container-fluid px-4">
+        <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="{% url 'home' %}">
+            <span class="brand-badge">
+                <i class="bi bi-ui-checks-grid"></i>
+            </span>
+            <span>Test Generator</span>
+        </a>
+
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="mainNavbar">
+            <ul class="navbar-nav ms-auto gap-lg-2">
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'home' %}">
+                        <i class="bi bi-house-door"></i> Bosh sahifa
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'question_set_list' %}">
+                        <i class="bi bi-collection"></i> Test banklar
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'question_set_create' %}">
+                        <i class="bi bi-plus-circle"></i> Yangi test bank
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'generated_test_list' %}">
+                        <i class="bi bi-shuffle"></i> Random variantlar
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<main class="page-shell">
+    {% if messages %}
+        <div class="mb-3">
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }} shadow-sm">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% block content %}
+    {% endblock %}
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+{% block extra_js %}
+{% endblock %}
+
+</body>
+</html>

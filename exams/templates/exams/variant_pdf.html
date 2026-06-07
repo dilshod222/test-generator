@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+
+    <style>
+        @page {
+            size: A4;
+            margin: 18mm 14mm 18mm 14mm;
+        }
+
+        body {
+            font-family: DejaVu Sans, Arial, sans-serif;
+            font-size: 13px;
+            line-height: 1.25;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 18px;
+            margin: 0 0 6px 0;
+            padding: 0;
+        }
+
+        h2 {
+            text-align: center;
+            font-size: 16px;
+            margin: 0 0 18px 0;
+            padding: 0;
+        }
+
+        .question-block {
+            margin-bottom: 10px;
+            page-break-inside: avoid;
+        }
+
+        .question-table {
+            width: 100%;
+            border: none;
+            border-collapse: collapse;
+            margin-bottom: 4px;
+        }
+
+        .question-table td {
+            border: none;
+            vertical-align: top;
+            padding: 0;
+        }
+
+        .question-number {
+            width: 28px;
+            font-weight: bold;
+            font-size: 13px;
+            padding-top: 0;
+        }
+
+        .question-content {
+            font-size: 13px;
+        }
+
+        .question-content p {
+            margin: 0;
+            padding: 0;
+        }
+
+        .option-table {
+            width: 100%;
+            border: none;
+            border-collapse: collapse;
+            margin: 2px 0;
+        }
+
+        .option-table td {
+            border: none;
+            vertical-align: top;
+            padding: 0;
+        }
+
+        .option-label {
+            width: 28px;
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        .option-content {
+            font-size: 13px;
+        }
+
+        .option-content p {
+            margin: 0;
+            padding: 0;
+        }
+
+        img {
+            max-width: 300px;
+            height: auto;
+        }
+
+        table {
+            border-collapse: collapse;
+        }
+
+        table, th, td {
+            border: 1px solid #333;
+        }
+
+        th, td {
+            padding: 4px;
+        }
+    </style>
+</head>
+<body>
+
+{% if variant.generated_test.question_set %}
+    <h1>{{ variant.generated_test.question_set.title }}</h1>
+{% else %}
+    <h1>{{ variant.generated_test.title }}</h1>
+{% endif %}
+
+<h2>Variant {{ variant.variant_number }}</h2>
+
+{% for question in questions %}
+    <div class="question-block">
+
+        <table class="question-table">
+            <tr>
+                <td class="question-number">{{ question.order }}.</td>
+                <td class="question-content">
+                    {{ question.text|safe }}
+
+                    {% if question.image %}
+                        <br>
+                        <img src="{{ question.image.path }}">
+                    {% endif %}
+                </td>
+            </tr>
+        </table>
+
+        <table class="option-table">
+            <tr>
+                <td class="option-label">A)</td>
+                <td class="option-content">{{ question.option_a|safe }}</td>
+            </tr>
+        </table>
+
+        <table class="option-table">
+            <tr>
+                <td class="option-label">B)</td>
+                <td class="option-content">{{ question.option_b|safe }}</td>
+            </tr>
+        </table>
+
+        <table class="option-table">
+            <tr>
+                <td class="option-label">C)</td>
+                <td class="option-content">{{ question.option_c|safe }}</td>
+            </tr>
+        </table>
+
+        <table class="option-table">
+            <tr>
+                <td class="option-label">D)</td>
+                <td class="option-content">{{ question.option_d|safe }}</td>
+            </tr>
+        </table>
+
+    </div>
+{% endfor %}
+
+</body>
+</html>

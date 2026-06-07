@@ -1,0 +1,221 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<h2>Savol qo‘shish / tahrirlash</h2>
+
+{% if question_set %}
+    <p><b>Test bank:</b> {{ question_set.title }}</p>
+{% endif %}
+
+<form method="post" id="question-form" novalidate>
+    {% csrf_token %}
+
+    <p>
+        <label for="id_text">Savol matni:</label><br>
+        {{ form.text }}
+        {% if form.text.errors %}
+            <span style="color:red;">{{ form.text.errors }}</span>
+        {% endif %}
+    </p>
+
+    <p>
+        <label for="id_option_a">A variant:</label><br>
+        {{ form.option_a }}
+        {% if form.option_a.errors %}
+            <span style="color:red;">{{ form.option_a.errors }}</span>
+        {% endif %}
+    </p>
+
+    <p>
+        <label for="id_option_b">B variant:</label><br>
+        {{ form.option_b }}
+        {% if form.option_b.errors %}
+            <span style="color:red;">{{ form.option_b.errors }}</span>
+        {% endif %}
+    </p>
+
+    <p>
+        <label for="id_option_c">C variant:</label><br>
+        {{ form.option_c }}
+        {% if form.option_c.errors %}
+            <span style="color:red;">{{ form.option_c.errors }}</span>
+        {% endif %}
+    </p>
+
+    <p>
+        <label for="id_option_d">D variant:</label><br>
+        {{ form.option_d }}
+        {% if form.option_d.errors %}
+            <span style="color:red;">{{ form.option_d.errors }}</span>
+        {% endif %}
+    </p>
+
+    <p>
+        <label for="id_correct_answer">To‘g‘ri javob:</label><br>
+        {{ form.correct_answer }}
+        {% if form.correct_answer.errors %}
+            <span style="color:red;">{{ form.correct_answer.errors }}</span>
+        {% endif %}
+    </p>
+
+    {% if form.non_field_errors %}
+        <div style="color:red;">
+            {{ form.non_field_errors }}
+        </div>
+    {% endif %}
+
+    <button type="submit" id="save-button">Saqlash</button>
+</form>
+
+<input type="file" id="editor-image-upload" accept="image/*" style="display:none;">
+
+{% if question_set %}
+    <p>
+        <a href="{% url 'question_set_detail' question_set.id %}">Ortga qaytish</a>
+    </p>
+{% endif %}
+
+<script src="https://cdn.tiny.cloud/1/8z5znl6sykete5izlo0hjhst0kdvkmvzxtxq6uidupkshmmu/tinymce/6/tinymce.min.js" referrerpolicy="origin"></script>
+
+<script>
+    tinymce.init({
+        selector: '#id_text, #id_option_a, #id_option_b, #id_option_c, #id_option_d',
+
+        height: 300,
+        menubar: false,
+        branding: false,
+        promotion: false,
+
+        paste_data_images: true,
+
+        plugins: [
+            'advlist',
+            'autolink',
+            'lists',
+            'link',
+            'image',
+            'charmap',
+            'preview',
+            'anchor',
+            'pagebreak',
+            'searchreplace',
+            'wordcount',
+            'visualblocks',
+            'visualchars',
+            'code',
+            'fullscreen',
+            'insertdatetime',
+            'media',
+            'nonbreaking',
+            'save',
+            'table',
+            'directionality',
+            'emoticons',
+            'hr'
+        ].join(' '),
+
+        external_plugins: {
+            tiny_mce_wiris: 'https://cdn.jsdelivr.net/npm/@wiris/mathtype-tinymce6@latest/plugin.min.js'
+        },
+
+        toolbar1: 'undo redo | blocks fontsize | bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link image charmap',
+        toolbar2: 'preview media | forecolor backcolor emoticons | table | tiny_mce_wiris_formulaEditor tiny_mce_wiris_formulaEditorChemistry | code fullscreen',
+
+        extended_valid_elements: '*[*]',
+
+        image_advtab: true,
+
+        table_default_attributes: {
+            border: '1'
+        },
+
+        file_picker_types: 'image',
+
+        file_picker_callback: function(callback, value, meta) {
+            if (meta.filetype === 'image') {
+                const input = document.getElementById('editor-image-upload');
+
+                input.value = '';
+
+                input.onchange = function() {
+                    const file = this.files[0];
+
+                    if (!file) {
+                        return;
+                    }
+
+                    const reader = new FileReader();
+
+                    reader.onload = function(e) {
+                        callback(e.target.result, {
+                            alt: file.name
+                        });
+                    };
+
+                    reader.readAsDataURL(file);
+                };
+
+                input.click();
+            }
+        },
+
+        content_style: `
+            body {
+                font-family: Arial, sans-serif;
+                font-size: 14px;
+            }
+
+            img {
+                max-width: 100%;
+                height: auto;
+            }
+
+            table {
+                border-collapse: collapse;
+            }
+
+            table, th, td {
+                border: 1px solid #333;
+            }
+
+            th, td {
+                padding: 4px;
+            }
+        `,
+
+        wirisimagebgcolor: '#FFFFFF',
+        wirisimagesymbolcolor: '#000000',
+        wiristransparency: 'true',
+        wirisimagefontsize: '16',
+        wirisimagenumbercolor: '#000000',
+        wirisimageidentcolor: '#000000',
+        wirisformulaeditorlang: 'en',
+        wiriseditorsavemode: 'image',
+        wirisimageformat: 'png',
+        wirispluginperformance: false
+    });
+
+    const form = document.getElementById('question-form');
+
+    form.addEventListener('submit', function(event) {
+        tinymce.triggerSave();
+
+        const text = document.getElementById('id_text').value.trim();
+        const optionA = document.getElementById('id_option_a').value.trim();
+        const optionB = document.getElementById('id_option_b').value.trim();
+        const optionC = document.getElementById('id_option_c').value.trim();
+        const optionD = document.getElementById('id_option_d').value.trim();
+        const correctAnswer = document.getElementById('id_correct_answer').value;
+
+        if (!text || !optionA || !optionB || !optionC || !optionD || !correctAnswer) {
+            event.preventDefault();
+            alert("Iltimos, barcha maydonlarni to‘ldiring.");
+            return false;
+        }
+
+        return true;
+    });
+</script>
+
+{% endblock %}
