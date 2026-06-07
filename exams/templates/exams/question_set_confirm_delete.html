@@ -2,20 +2,39 @@
 
 {% block content %}
 
-<h2>Test bankni o‘chirish</h2>
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="soft-card p-4 border border-danger-subtle">
+            <div class="text-center mb-4">
+                <div class="display-4 text-danger mb-2">
+                    <i class="bi bi-folder-x"></i>
+                </div>
 
-<p>
-    Rostdan ham <b>{{ question_set.title }}</b> test bankini o‘chirmoqchimisiz?
-</p>
+                <h1 class="page-title mb-2">Test bankni o‘chirish</h1>
 
-<p>
-    Diqqat: bu test bank ichidagi savollar va undan yaratilgan random variantlar ham o‘chadi.
-</p>
+                <p class="page-subtitle mb-0">
+                    <b>{{ question_set.title }}</b> test bankini o‘chirmoqchimisiz?
+                    Unga tegishli savollar ham o‘chishi mumkin.
+                </p>
+            </div>
 
-<form method="post">
-    {% csrf_token %}
-    <button type="submit">Ha, o‘chirish</button>
-    <a href="{% url 'question_set_detail' question_set.id %}">Bekor qilish</a>
-</form>
+            <form method="post">
+                {% csrf_token %}
+
+                <div class="d-flex justify-content-center flex-wrap gap-2 mt-4">
+                    <button type="submit" class="btn btn-danger">
+                        <i class="bi bi-trash"></i>
+                        Ha, o‘chirish
+                    </button>
+
+                    <a href="{% url 'question_set_detail' question_set.id %}" class="btn btn-outline-secondary">
+                        <i class="bi bi-x-circle"></i>
+                        Bekor qilish
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 {% endblock %}

@@ -2,21 +2,72 @@
 
 {% block content %}
 
-<h2>Edit / Regenerate</h2>
+<div class="glass-card p-4 mb-4">
+    <h1 class="page-title mb-1">
+        <i class="bi bi-arrow-repeat text-primary"></i>
+        Variantlarni qayta generatsiya qilish
+    </h1>
+    <p class="page-subtitle mb-0">
+        <b>{{ generated_test.title }}</b> uchun variantlar qayta yaratiladi.
+    </p>
+</div>
 
-<p>
-    <b>{{ generated_test.title }}</b>
-</p>
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="soft-card p-4">
 
-<p>
-    Diqqat: saqlasangiz, eski random tartib o‘chadi va variantlar qaytadan generatsiya qilinadi.
-</p>
+            <div class="alert alert-warning">
+                <i class="bi bi-exclamation-triangle"></i>
+                Diqqat: qayta generatsiya qilsangiz, oldingi variantlar o‘rniga yangilari yaratiladi.
+            </div>
 
-<form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
+            <form method="post">
+                {% csrf_token %}
 
-    <button type="submit">Qayta generatsiya qilish</button>
-</form>
+                {% for field in form %}
+                    <div class="mb-3">
+                        {% if field.field.widget.input_type == "checkbox" %}
+                            <div class="form-check">
+                                {{ field }}
+                                <label class="form-check-label" for="{{ field.id_for_label }}">
+                                    {{ field.label }}
+                                </label>
+                            </div>
+                        {% else %}
+                            <label for="{{ field.id_for_label }}" class="form-label">
+                                {{ field.label }}
+                            </label>
+                            {{ field }}
+                        {% endif %}
+
+                        {% if field.errors %}
+                            <div class="text-danger small mt-1">
+                                {{ field.errors }}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="d-flex flex-wrap gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-arrow-repeat"></i>
+                        Qayta generatsiya qilish
+                    </button>
+
+                    <a href="{% url 'generated_test_detail' generated_test.id %}" class="btn btn-outline-secondary">
+                        <i class="bi bi-arrow-left"></i>
+                        Ortga
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 {% endblock %}
