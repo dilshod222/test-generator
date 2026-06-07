@@ -1,35 +1,9 @@
-# Virtual environment
 venv/
-env/
-.venv/
-
-# Python cache
+node_modules/
+db.sqlite3
+.idea/
 __pycache__/
 *.pyc
-*.pyo
-*.pyd
-
-# Django database
-db.sqlite3
-
-# Uploaded media files
 media/
-
-# Collected static files
 staticfiles/
-
-# Environment variables
 .env
-
-# PyCharm files
-.idea/
-
-# VS Code files
-.vscode/
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Logs
-*.log
