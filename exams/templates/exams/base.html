@@ -224,6 +224,7 @@
         .nav-link:hover {
             color: var(--primary);
         }
+
     </style>
 </head>
 <body>
@@ -262,6 +263,11 @@
                     <a class="nav-link" href="{% url 'generated_test_list' %}">
                         <i class="bi bi-shuffle"></i> Random variantlar
                     </a>
+
+                    <a class="nav-link" href="{% url 'answer_sheet_create' %}">
+                        <i class="bi bi-ui-checks-grid"></i>
+                        Titul varaq
+                    </a>
                 </li>
             </ul>
         </div>
@@ -270,13 +276,13 @@
 
 <main class="page-shell">
     {% if messages %}
-        <div class="mb-3">
-            {% for message in messages %}
-                <div class="alert alert-{{ message.tags|default:'info' }} shadow-sm">
-                    {{ message }}
-                </div>
-            {% endfor %}
+    <div class="mb-3">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} shadow-sm">
+            {{ message }}
         </div>
+        {% endfor %}
+    </div>
     {% endif %}
 
     {% block content %}

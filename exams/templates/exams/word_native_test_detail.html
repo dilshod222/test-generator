@@ -1,0 +1,143 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<div class="glass-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h1 class="page-title mb-1">{{ native_test.title }}</h1>
+
+            <p class="page-subtitle mb-0">
+                {{ native_test.get_subject_display }} · {{ native_test.question_count }} savol · {{ native_test.variant_count }} variant
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary" href="{% url 'word_native_zip_download' native_test.id %}">
+                <i class="bi bi-file-zip"></i>
+                ZIP yuklash
+            </a>
+
+            <a class="btn btn-outline-success" href="{% url 'word_native_check' native_test.id %}">
+                <i class="bi bi-upc-scan"></i>
+                Javoblarni tekshirish
+            </a>
+
+            <a class="btn btn-outline-secondary" href="{% url 'word_native_test_edit' native_test.id %}">
+                <i class="bi bi-pencil"></i>
+                Edit
+            </a>
+
+            <a class="btn btn-outline-danger" href="{% url 'word_native_test_delete' native_test.id %}">
+                <i class="bi bi-trash"></i>
+                Delete
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">{{ native_test.question_count }}</div>
+            <div class="stat-label">Savol</div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">{{ native_test.variant_count }}</div>
+            <div class="stat-label">Variant</div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">
+                {% if native_test.shuffle_questions %}Ha{% else %}Yo‘q{% endif %}
+            </div>
+
+            <div class="stat-label">Savollar random</div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">
+                {% if native_test.shuffle_options %}Ha{% else %}Yo‘q{% endif %}
+            </div>
+
+            <div class="stat-label">Javoblar random</div>
+        </div>
+    </div>
+</div>
+
+<div class="soft-card p-3 p-lg-4 mb-4">
+    <h4 class="mb-3">
+        <i class="bi bi-file-earmark-word text-primary"></i>
+        Original Word fayl
+    </h4>
+
+    {% if native_test.original_file %}
+        <a class="btn btn-outline-primary" href="{{ native_test.original_file.url }}">
+            <i class="bi bi-download"></i>
+            Original faylni yuklash
+        </a>
+    {% else %}
+        <p class="text-muted mb-0">Original fayl topilmadi.</p>
+    {% endif %}
+</div>
+
+<div class="soft-card p-3 p-lg-4">
+    <h4 class="mb-3">
+        <i class="bi bi-files text-primary"></i>
+        Variantlar, titul varaqalar va javob kalitlari
+    </h4>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Variant</th>
+                    <th>Javoblar kaliti</th>
+                    <th class="text-end">Download</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for variant in variants %}
+                    <tr>
+                        <td class="fw-bold">
+                            Variant {{ variant.variant_number }}
+                        </td>
+
+                        <td>
+                            {% for q, answer in variant.answer_key.items %}
+                                <span class="badge rounded-pill text-bg-light border mb-1">
+                                    {{ q }}-{{ answer }}
+                                </span>
+                            {% endfor %}
+                        </td>
+
+                        <td class="text-end">
+                            <div class="d-flex justify-content-end flex-wrap gap-2">
+                                <a class="btn btn-sm btn-outline-primary" href="{% url 'word_native_variant_download' variant.id %}">
+                                    <i class="bi bi-file-earmark-word"></i>
+                                    Word
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="3" class="text-center text-muted">
+                            Variantlar topilmadi.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}

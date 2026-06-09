@@ -1,27 +1,26 @@
 import base64
 import os
 import re
+import tempfile
 from io import BytesIO
-
+from types import SimpleNamespace
 from bs4 import BeautifulSoup
+from playwright.sync_api import sync_playwright
 
-from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import get_template
-
-from xhtml2pdf import pisa
 
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 
 from pypdf import PdfReader, PdfWriter
-
 import fitz
-from docx.shared import Pt, Cm, RGBColor
+
 from docx import Document
-from docx.shared import Pt, Cm, RGBColor
+from docx.shared import Pt, Cm
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.section import WD_SECTION
 from docx.oxml import OxmlElement
@@ -32,6 +31,8 @@ from .forms import (
     QuestionForm,
     GenerateFromQuestionSetForm,
     GeneratedTestEditForm,
+    WordImportForm,
+AnswerSheetGeneratorForm
 )
 from .models import QuestionSet, Question, GeneratedTest, TestVariant
 from .services import (
@@ -332,26 +333,92 @@ def generated_test_delete(request, generated_test_id):
 # PDF ANSWER SHEET FUNCTIONS
 # =========================
 
-def make_answer_sheet_columns(question_count, column_size=30):
+ANSWER_SHEET_LEFT_RATIO = 0.70
+ANSWER_SHEET_RIGHT_RATIO = 0.30
+ANSWER_SHEET_MAX_COLUMNS = 2
+ANSWER_SHEET_COLUMN_SIZE = 30
+
+
+def make_answer_sheet_columns(question_count, column_size=ANSWER_SHEET_COLUMN_SIZE, max_columns=ANSWER_SHEET_MAX_COLUMNS):
+    """
+    1-30 -> 1-column
+    31-60 -> 2-column
+    60 dan oshsa, qolgan savollar 2-column ichida zichroq joylashadi.
+    """
     numbers = list(range(1, question_count + 1))
     columns = []
 
-    for start in range(0, question_count, column_size):
+    for start in range(0, len(numbers), column_size):
         columns.append(numbers[start:start + column_size])
+
+    if len(columns) > max_columns:
+        first_columns = columns[:max_columns - 1]
+        last_column = []
+
+        for extra_column in columns[max_columns - 1:]:
+            last_column.extend(extra_column)
+
+        columns = first_columns + [last_column]
 
     return columns
 
 
-def draw_bubble(c, x, y, label, radius=6, stroke_color=colors.red):
+def get_variant_digits(variant_number):
+    """
+    1   -> [0, 0, 1]
+    4   -> [0, 0, 4]
+    12  -> [0, 1, 2]
+    125 -> [1, 2, 5]
+    """
+    try:
+        variant_number = int(variant_number)
+    except Exception:
+        variant_number = 0
+
+    variant_number = max(0, variant_number) % 1000
+
+    return [
+        variant_number // 100,
+        (variant_number // 10) % 10,
+        variant_number % 10,
+    ]
+
+
+def draw_bubble(
+    c,
+    x,
+    y,
+    label,
+    radius=6,
+    stroke_color=colors.red,
+    fill_inner=False,
+    inner_fill_color=None,
+    text_color=None,
+    line_width=1.0,
+    font_name="Helvetica-Bold",
+    font_size=7,
+):
+    """
+    OMR bubble chizadi. Variant raqami uchun fill_inner=True bo'lsa,
+    marker aynan bubble markaziga chiziladi.
+    """
+    if inner_fill_color is None:
+        inner_fill_color = colors.Color(0.10, 0.16, 0.52)
+
+    if text_color is None:
+        text_color = stroke_color
+
     c.setStrokeColor(stroke_color)
-    c.setFillColor(colors.white)
-    c.setLineWidth(1)
+    c.setLineWidth(line_width)
     c.circle(x, y, radius, stroke=1, fill=0)
 
-    c.setFillColor(stroke_color)
-    c.setFont("Helvetica-Bold", 7)
-    text_width = c.stringWidth(str(label), "Helvetica-Bold", 7)
-    c.drawString(x - text_width / 2, y - 2.4, str(label))
+    if fill_inner:
+        c.setFillColor(inner_fill_color)
+        c.circle(x, y, radius * 0.58, stroke=0, fill=1)
+
+    c.setFillColor(text_color)
+    c.setFont(font_name, font_size)
+    c.drawCentredString(x, y - 2.4, str(label))
 
 
 def draw_student_box(c, x, y_top, width, height, label, red):
@@ -367,29 +434,63 @@ def draw_student_box(c, x, y_top, width, height, label, red):
 
     return y_bottom
 
-
 def build_answer_sheet_pdf(variant, question_count):
+    """
+    Eski chiroyli titul varaq dizayni:
+    - chap tomonda javoblar;
+    - 1–30 bitta ustun, 31–60 ikkinchi ustun;
+    - o‘ng tomonda variant raqami;
+    - variant raqami bo‘lsa avtomatik bo‘yaladi;
+    - variant raqami bo‘lmasa o‘quvchi qo‘lda bo‘yaydi;
+    - Familiya / Ism / Sinf / Guruh joylari keng va tartibli.
+    """
+
     buffer = BytesIO()
 
     page_width, page_height = A4
     c = canvas.Canvas(buffer, pagesize=A4)
 
     red = colors.Color(0.78, 0.12, 0.12)
+    blue_fill = colors.Color(0.10, 0.16, 0.52)
 
-    margin = 28
-    top = page_height - 28
-    bottom = 28
+    # Variant raqami ixtiyoriy.
+    variant_number_raw = getattr(variant, "variant_number", None)
 
+    auto_mark_variant = False
+    variant_digits = None
+
+    if variant_number_raw not in [None, ""]:
+        try:
+            variant_number_int = int(variant_number_raw)
+
+            if variant_number_int > 0:
+                auto_mark_variant = True
+                variant_digits = f"{variant_number_int % 1000:03d}"
+
+        except Exception:
+            auto_mark_variant = False
+            variant_digits = None
+
+    margin = 26
+    top = page_height - 24
+    bottom = 24
+
+    # =========================
+    # TITLE
+    # =========================
     c.setStrokeColor(red)
     c.setFillColor(red)
 
     c.setFont("Helvetica-Bold", 17)
-    c.drawCentredString(page_width / 2, top - 8, "JAVOBLAR VARAQASI")
+    c.drawCentredString(page_width / 2, top - 2, "JAVOBLAR VARAQASI")
 
-    c.setFont("Helvetica", 9)
-    c.drawCentredString(page_width / 2, top - 22, "Titul varaq / Answer sheet")
+    c.setFont("Helvetica", 8.5)
+    c.drawCentredString(page_width / 2, top - 16, "Titul varaq / Answer sheet")
 
-    sheet_top = top - 38
+    # =========================
+    # MAIN SHEET FRAME
+    # =========================
+    sheet_top = top - 34
     sheet_bottom = bottom
     sheet_height = sheet_top - sheet_bottom
 
@@ -397,6 +498,7 @@ def build_answer_sheet_pdf(variant, question_count):
     right_x = page_width - margin
     main_width = right_x - left_x
 
+    # Eski chiroyli nisbat: chap qism keng, o‘ng panel yetarli joyli.
     left_width = main_width * 0.72
     right_width = main_width * 0.28
 
@@ -405,28 +507,46 @@ def build_answer_sheet_pdf(variant, question_count):
 
     c.setStrokeColor(red)
     c.setLineWidth(1.6)
+
     c.rect(left_x, sheet_bottom, main_width, sheet_height, stroke=1, fill=0)
     c.line(right_zone_x, sheet_bottom, right_zone_x, sheet_top)
 
-    columns = make_answer_sheet_columns(question_count, column_size=30)
+    # Yuqoridagi bo‘sh header qatori
+    top_blank_h = 18
+    c.line(left_x, sheet_top - top_blank_h, right_x, sheet_top - top_blank_h)
+
+    # =========================
+    # LEFT SIDE — ANSWERS
+    # =========================
+    columns = make_answer_sheet_columns(
+        question_count,
+        column_size=30,
+        max_columns=2,
+    )
+
     if not columns:
         columns = [[]]
 
     col_count = len(columns)
     col_width = left_width / col_count
 
-    header_height = 20
-    instruction_height = 26
-    answer_area_top = sheet_top
+    instruction_height = 24
+    answer_area_top = sheet_top - top_blank_h
     answer_area_bottom = sheet_bottom + instruction_height
     answer_area_height = answer_area_top - answer_area_bottom
 
-    c.line(left_zone_x, sheet_bottom + instruction_height, right_zone_x, sheet_bottom + instruction_height)
-    c.setFont("Helvetica", 8)
+    c.line(
+        left_zone_x,
+        sheet_bottom + instruction_height,
+        right_zone_x,
+        sheet_bottom + instruction_height,
+    )
+
+    c.setFont("Helvetica", 7.5)
     c.setFillColor(red)
     c.drawCentredString(
         left_zone_x + left_width / 2,
-        sheet_bottom + 10,
+        sheet_bottom + 8,
         "Har bir savol uchun faqat bitta javobni to‘liq bo‘yang."
     )
 
@@ -436,36 +556,75 @@ def build_answer_sheet_pdf(variant, question_count):
         if col_index > 0:
             c.line(col_x, answer_area_bottom, col_x, answer_area_top)
 
-        c.line(col_x, answer_area_top - header_height, col_x + col_width, answer_area_top - header_height)
-
         row_count = max(len(column_numbers), 1)
-        available_height = answer_area_height - header_height - 8
+        available_height = answer_area_height - 10
         row_gap = min(18, available_height / row_count)
 
-        start_y = answer_area_top - header_height - 13
+        start_y = answer_area_top - 15
 
         for row_index, number in enumerate(column_numbers):
             y = start_y - row_index * row_gap
 
             c.setFillColor(red)
             c.setFont("Helvetica-Bold", 8)
-            c.drawRightString(col_x + 22, y - 3, str(number))
+            c.drawRightString(col_x + 20, y - 3, str(number))
 
-            bubble_start_x = col_x + 38
-            bubble_gap = 20
+            bubble_start_x = col_x + 36
+            bubble_gap = 22
 
-            draw_bubble(c, bubble_start_x, y, "A", radius=6, stroke_color=red)
-            draw_bubble(c, bubble_start_x + bubble_gap, y, "B", radius=6, stroke_color=red)
-            draw_bubble(c, bubble_start_x + bubble_gap * 2, y, "C", radius=6, stroke_color=red)
-            draw_bubble(c, bubble_start_x + bubble_gap * 3, y, "D", radius=6, stroke_color=red)
+            draw_bubble(
+                c,
+                bubble_start_x,
+                y,
+                "A",
+                radius=6.8,
+                stroke_color=red,
+                line_width=1.1,
+            )
 
+            draw_bubble(
+                c,
+                bubble_start_x + bubble_gap,
+                y,
+                "B",
+                radius=6.8,
+                stroke_color=red,
+                line_width=1.1,
+            )
+
+            draw_bubble(
+                c,
+                bubble_start_x + bubble_gap * 2,
+                y,
+                "C",
+                radius=6.8,
+                stroke_color=red,
+                line_width=1.1,
+            )
+
+            draw_bubble(
+                c,
+                bubble_start_x + bubble_gap * 3,
+                y,
+                "D",
+                radius=6.8,
+                stroke_color=red,
+                line_width=1.1,
+            )
+
+    # =========================
+    # RIGHT SIDE — VARIANT NUMBER
+    # =========================
     rx = right_zone_x
     rw = right_width
-    right_padding = 8
 
-    variant_section_height = 270
-    variant_top = sheet_top
-    variant_bottom = sheet_top - variant_section_height
+    variant_top = sheet_top - top_blank_h
+
+    # Muhim tuzatish:
+    # Oldingi versiyada bu blok pastdan siqilib qolgan edi.
+    # Endi grid 0–9 raqamlarni to‘liq sig‘diradi.
+    variant_section_height = 305
+    variant_bottom = variant_top - variant_section_height
 
     c.setStrokeColor(red)
     c.setLineWidth(1.4)
@@ -475,16 +634,25 @@ def build_answer_sheet_pdf(variant, question_count):
     c.setFont("Helvetica-Bold", 12)
     c.drawCentredString(rx + rw / 2, variant_top - 18, "Variant raqami")
 
-    grid_top = variant_top - 38
-    grid_left = rx + right_padding
-    grid_right = rx + rw - right_padding
+    grid_left = rx + 12
+    grid_right = rx + rw - 12
     grid_width = grid_right - grid_left
     digit_col_width = grid_width / 3
 
-    grid_bottom = variant_bottom + 34
+    grid_top = variant_top - 42
 
-    c.setLineWidth(1)
-    c.rect(grid_left, grid_bottom, grid_width, grid_top - grid_bottom, stroke=1, fill=0)
+    # Grid pastki chizig‘i 9-raqamdan pastda turadi.
+    grid_bottom = variant_bottom + 48
+
+    c.setLineWidth(1.0)
+    c.rect(
+        grid_left,
+        grid_bottom,
+        grid_width,
+        grid_top - grid_bottom,
+        stroke=1,
+        fill=0,
+    )
 
     header_y = grid_top - 18
     c.line(grid_left, header_y, grid_right, header_y)
@@ -494,51 +662,136 @@ def build_answer_sheet_pdf(variant, question_count):
         c.line(x, grid_bottom, x, grid_top)
 
     c.setFont("Helvetica-Bold", 7)
+    c.setFillColor(red)
     c.drawCentredString(grid_left + digit_col_width * 0.5, grid_top - 12, "Yuzlik")
     c.drawCentredString(grid_left + digit_col_width * 1.5, grid_top - 12, "O‘nlik")
     c.drawCentredString(grid_left + digit_col_width * 2.5, grid_top - 12, "Birlik")
 
-    row_start_y = header_y - 17
-    row_gap = 14.8
+    row_start_y = header_y - 16
+    row_gap = 18
+
+    if auto_mark_variant and variant_digits:
+        selected_digits = [
+            int(variant_digits[0]),
+            int(variant_digits[1]),
+            int(variant_digits[2]),
+        ]
+    else:
+        selected_digits = [None, None, None]
 
     for digit in range(10):
         y = row_start_y - digit * row_gap
 
-        draw_bubble(c, grid_left + digit_col_width * 0.5, y, digit, radius=5.7, stroke_color=red)
-        draw_bubble(c, grid_left + digit_col_width * 1.5, y, digit, radius=5.7, stroke_color=red)
-        draw_bubble(c, grid_left + digit_col_width * 2.5, y, digit, radius=5.7, stroke_color=red)
+        draw_bubble(
+            c,
+            grid_left + digit_col_width * 0.5,
+            y,
+            digit,
+            radius=6.4,
+            stroke_color=red,
+            fill_inner=(digit == selected_digits[0]),
+            inner_fill_color=blue_fill,
+            line_width=1.1,
+        )
+
+        draw_bubble(
+            c,
+            grid_left + digit_col_width * 1.5,
+            y,
+            digit,
+            radius=6.4,
+            stroke_color=red,
+            fill_inner=(digit == selected_digits[1]),
+            inner_fill_color=blue_fill,
+            line_width=1.1,
+        )
+
+        draw_bubble(
+            c,
+            grid_left + digit_col_width * 2.5,
+            y,
+            digit,
+            radius=6.4,
+            stroke_color=red,
+            fill_inner=(digit == selected_digits[2]),
+            inner_fill_color=blue_fill,
+            line_width=1.1,
+        )
 
     c.setFont("Helvetica", 7)
     c.setFillColor(red)
-    c.drawCentredString(rx + rw / 2, variant_bottom + 12, "Masalan 1-variant uchun 001 bo‘yaladi")
 
+    if auto_mark_variant and variant_digits:
+        variant_note = f"Ushbu varaq uchun {variant_digits} belgilangan"
+    else:
+        variant_note = "Variant raqamini qo‘lda bo‘yang"
+
+    # Izoh grid pastida, alohida joyda turadi.
+    c.drawCentredString(
+        rx + rw / 2,
+        variant_bottom + 18,
+        variant_note,
+    )
+
+    # =========================
+    # STUDENT INFO AREA
+    # =========================
     info_top = variant_bottom
-    info_title_h = 38
-    box_h = 52
+
+    info_title_h = 40
+    name_box_h = 62
+    small_box_h = 54
 
     c.setStrokeColor(red)
     c.setLineWidth(1.4)
-
     c.line(rx, info_top - info_title_h, rx + rw, info_top - info_title_h)
 
     c.setFillColor(colors.black)
     c.setFont("Helvetica-Bold", 9)
-    c.drawCentredString(rx + rw / 2, info_top - 15, "O‘quvchi tomonidan")
-    c.drawCentredString(rx + rw / 2, info_top - 28, "to‘ldiriladi")
+    c.drawCentredString(rx + rw / 2, info_top - 16, "O‘quvchi tomonidan")
+    c.drawCentredString(rx + rw / 2, info_top - 30, "to‘ldiriladi")
 
-    labels = ["Familiya", "Ism", "Sinf", "Guruh"]
     y_top = info_top - info_title_h
 
-    for label in labels:
-        y_top = draw_student_box(
-            c=c,
-            x=rx,
-            y_top=y_top,
-            width=rw,
-            height=box_h,
-            label=label,
-            red=red
-        )
+    y_top = draw_student_box(
+        c=c,
+        x=rx,
+        y_top=y_top,
+        width=rw,
+        height=name_box_h,
+        label="Familiya",
+        red=red,
+    )
+
+    y_top = draw_student_box(
+        c=c,
+        x=rx,
+        y_top=y_top,
+        width=rw,
+        height=name_box_h,
+        label="Ism",
+        red=red,
+    )
+
+    y_top = draw_student_box(
+        c=c,
+        x=rx,
+        y_top=y_top,
+        width=rw,
+        height=small_box_h,
+        label="Sinf",
+        red=red,
+    )
+
+    y_top = draw_student_box(
+        c=c,
+        x=rx,
+        y_top=y_top,
+        width=rw,
+        height=small_box_h,
+        label="Guruh",
+        red=red,
+    )
 
     c.showPage()
     c.save()
@@ -547,24 +800,100 @@ def build_answer_sheet_pdf(variant, question_count):
     return buffer
 
 
+def build_answer_sheet_image(variant, question_count):
+    """
+    PDF answer sheet'ni PNG rasmga aylantiradi.
+    Variant raqami PDF chizilayotgan paytda avtomatik bo'yaladi.
+    """
+    pdf_buffer = build_answer_sheet_pdf(
+        variant=variant,
+        question_count=question_count,
+    )
+
+    pdf_bytes = pdf_buffer.getvalue()
+    pdf_document = fitz.open(stream=pdf_bytes, filetype="pdf")
+    page = pdf_document[0]
+
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+
+    image_buffer = BytesIO()
+    image_buffer.write(pixmap.tobytes("png"))
+    image_buffer.seek(0)
+
+    pdf_document.close()
+
+    return image_buffer
+
+
+def build_test_pdf_with_browser(html):
+    """
+    TinyMCE/WIRIS/MathML formulalarini to‘g‘ri chiqarish uchun
+    HTML sahifani Chromium orqali PDF qiladi.
+    """
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".html", mode="w", encoding="utf-8") as temp_html:
+        temp_html.write(html)
+        temp_html_path = temp_html.name
+
+    try:
+        # Windows path muammosini oldini olish uchun backslashni f-string ichida emas,
+        # alohida qatorda almashtiramiz.
+        temp_html_url = temp_html_path.replace("\\", "/")
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--no-sandbox", "--disable-dev-shm-usage"]
+            )
+
+            page = browser.new_page()
+            page.goto(f"file:///{temp_html_url}", wait_until="networkidle")
+
+            # MathML / image / font render bo‘lishi uchun ozgina kutamiz
+            page.wait_for_timeout(700)
+
+            pdf_bytes = page.pdf(
+                format="A4",
+                print_background=True,
+                margin={
+                    "top": "18mm",
+                    "right": "14mm",
+                    "bottom": "18mm",
+                    "left": "14mm",
+                }
+            )
+
+            browser.close()
+
+        buffer = BytesIO(pdf_bytes)
+        buffer.seek(0)
+        return buffer
+
+    finally:
+        try:
+            os.remove(temp_html_path)
+        except Exception:
+            pass
+
 def variant_pdf_download(request, variant_id):
     variant = get_object_or_404(TestVariant, id=variant_id)
     questions = variant.questions.all().order_by('order')
     question_count = questions.count()
 
     template = get_template('exams/variant_pdf.html')
+
     html = template.render({
         'variant': variant,
         'questions': questions,
     })
 
-    test_pdf_buffer = BytesIO()
-    pisa_status = pisa.CreatePDF(html, dest=test_pdf_buffer)
-
-    if pisa_status.err:
-        return HttpResponse("Test PDF yaratishda xatolik yuz berdi.", status=500)
-
-    test_pdf_buffer.seek(0)
+    try:
+        test_pdf_buffer = build_test_pdf_with_browser(html)
+    except Exception as error:
+        return HttpResponse(
+            f"Test PDF yaratishda xatolik yuz berdi: {error}",
+            status=500
+        )
 
     answer_sheet_buffer = build_answer_sheet_pdf(
         variant=variant,
@@ -819,22 +1148,308 @@ def variant_docx_download(request, variant_id):
 
     return response
 
-def build_answer_sheet_image(variant, question_count):
-    pdf_buffer = build_answer_sheet_pdf(
-        variant=variant,
-        question_count=question_count
+def clean_cell_text(text):
+    if not text:
+        return ""
+
+    return " ".join(text.replace("\n", " ").split()).strip()
+
+
+def normalize_correct_answer(value):
+    value = clean_cell_text(value).upper()
+
+    if value in ["A", "A)", "А", "А)"]:
+        return "A"
+
+    if value in ["B", "B)", "Б", "Б)"]:
+        return "B"
+
+    if value in ["C", "C)", "С", "С)"]:
+        return "C"
+
+    if value in ["D", "D)", "Д", "Д)"]:
+        return "D"
+
+    return ""
+
+
+def cell_to_html(cell):
+    """
+    Word cell ichidagi matnni HTMLga aylantiradi.
+    Hozircha:
+    - oddiy text
+    - bold/italic/underline basic format
+    - line break
+    qo‘llab-quvvatlanadi.
+
+    Murakkab Word equation OMML bu bosqichda to‘liq olinmaydi.
+    """
+    parts = []
+
+    for paragraph in cell.paragraphs:
+        paragraph_parts = []
+
+        for run in paragraph.runs:
+            text = run.text
+
+            if not text:
+                continue
+
+            text = (
+                text.replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+            )
+
+            if run.bold:
+                text = f"<strong>{text}</strong>"
+
+            if run.italic:
+                text = f"<em>{text}</em>"
+
+            if run.underline:
+                text = f"<u>{text}</u>"
+
+            paragraph_parts.append(text)
+
+        paragraph_html = "".join(paragraph_parts).strip()
+
+        if paragraph_html:
+            parts.append(f"<p>{paragraph_html}</p>")
+
+    return "".join(parts).strip()
+
+
+def parse_questions_from_docx(file_path):
+    document = Document(file_path)
+
+    if not document.tables:
+        raise ValueError("Word fayl ichida jadval topilmadi.")
+
+    table = document.tables[0]
+
+    if len(table.rows) < 2:
+        raise ValueError("Jadvalda savollar yo‘q. Kamida header va 1 ta savol bo‘lishi kerak.")
+
+    questions_data = []
+
+    for row_index, row in enumerate(table.rows[1:], start=2):
+        cells = row.cells
+
+        if len(cells) < 6:
+            continue
+
+        question_html = cell_to_html(cells[0])
+        option_a_html = cell_to_html(cells[1])
+        option_b_html = cell_to_html(cells[2])
+        option_c_html = cell_to_html(cells[3])
+        option_d_html = cell_to_html(cells[4])
+        correct_answer = normalize_correct_answer(cells[5].text)
+
+        question_plain = clean_cell_text(cells[0].text)
+        option_a_plain = clean_cell_text(cells[1].text)
+        option_b_plain = clean_cell_text(cells[2].text)
+        option_c_plain = clean_cell_text(cells[3].text)
+        option_d_plain = clean_cell_text(cells[4].text)
+
+        empty_row = (
+            not question_plain
+            and not option_a_plain
+            and not option_b_plain
+            and not option_c_plain
+            and not option_d_plain
+        )
+
+        if empty_row:
+            continue
+
+        if not question_plain:
+            raise ValueError(f"{row_index}-qatorda savol matni bo‘sh.")
+
+        if not option_a_plain:
+            raise ValueError(f"{row_index}-qatorda A javob bo‘sh.")
+
+        if not option_b_plain:
+            raise ValueError(f"{row_index}-qatorda B javob bo‘sh.")
+
+        if not option_c_plain:
+            raise ValueError(f"{row_index}-qatorda C javob bo‘sh.")
+
+        if not option_d_plain:
+            raise ValueError(f"{row_index}-qatorda D javob bo‘sh.")
+
+        if correct_answer not in ["A", "B", "C", "D"]:
+            raise ValueError(
+                f"{row_index}-qatorda to‘g‘ri javob noto‘g‘ri. Faqat A, B, C yoki D bo‘lishi kerak."
+            )
+
+        questions_data.append({
+            "text": question_html or f"<p>{question_plain}</p>",
+            "option_a": option_a_html or f"<p>{option_a_plain}</p>",
+            "option_b": option_b_html or f"<p>{option_b_plain}</p>",
+            "option_c": option_c_html or f"<p>{option_c_plain}</p>",
+            "option_d": option_d_html or f"<p>{option_d_plain}</p>",
+            "correct_answer": correct_answer,
+        })
+
+    if not questions_data:
+        raise ValueError("Word fayldan savollar o‘qilmadi.")
+
+    return questions_data
+
+
+def question_set_import_word(request):
+    if request.method == "POST":
+        form = WordImportForm(request.POST, request.FILES)
+
+        if form.is_valid():
+            uploaded_file = form.cleaned_data["word_file"]
+
+            if not uploaded_file.name.lower().endswith(".docx"):
+                messages.error(request, "Faqat .docx formatdagi Word fayl yuklang.")
+                return render(request, "exams/question_set_import_word.html", {"form": form})
+
+            suffix = ".docx"
+
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
+                for chunk in uploaded_file.chunks():
+                    temp_file.write(chunk)
+
+                temp_path = temp_file.name
+
+            try:
+                questions_data = parse_questions_from_docx(temp_path)
+
+                question_set = QuestionSet.objects.create(
+                    title=form.cleaned_data["title"],
+                    subject=form.cleaned_data["subject"],
+                    grade=4,
+                )
+
+                for item in questions_data:
+                    Question.objects.create(
+                        question_set=question_set,
+                        subject=question_set.subject,
+                        grade=question_set.grade,
+                        text=item["text"],
+                        option_a=item["option_a"],
+                        option_b=item["option_b"],
+                        option_c=item["option_c"],
+                        option_d=item["option_d"],
+                        correct_answer=item["correct_answer"],
+                    )
+
+                messages.success(
+                    request,
+                    f"Word fayldan {len(questions_data)} ta savol import qilindi."
+                )
+
+                return redirect("question_set_detail", question_set_id=question_set.id)
+
+            except ValueError as error:
+                messages.error(request, str(error))
+
+            finally:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+
+    else:
+        form = WordImportForm()
+
+    return render(
+        request,
+        "exams/question_set_import_word.html",
+        {
+            "form": form,
+        }
     )
 
-    pdf_bytes = pdf_buffer.getvalue()
-    pdf_document = fitz.open(stream=pdf_bytes, filetype="pdf")
-    page = pdf_document[0]
+def build_standalone_answer_sheet_docx(variant_number, question_count):
+    """
+    Alohida bitta titul/javoblar varaqasini Word fayl sifatida yaratadi.
 
-    pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+    Agar variant_number berilsa:
+        4 -> 004 avtomatik bo‘yaladi.
 
-    image_buffer = BytesIO()
-    image_buffer.write(pixmap.tobytes("png"))
-    image_buffer.seek(0)
+    Agar variant_number bo‘sh bo‘lsa:
+        variant raqami bo‘yalmaydi, o‘quvchi qo‘lda belgilaydi.
+    """
 
-    pdf_document.close()
+    document = Document()
 
-    return image_buffer
+    section = document.sections[0]
+    section.top_margin = Cm(0.8)
+    section.bottom_margin = Cm(0.8)
+    section.left_margin = Cm(0.8)
+    section.right_margin = Cm(0.8)
+
+    set_section_columns(section, 1)
+
+    fake_variant = SimpleNamespace(
+        variant_number=variant_number,
+    )
+
+    image_buffer = build_answer_sheet_image(
+        variant=fake_variant,
+        question_count=question_count,
+    )
+
+    paragraph = document.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.space_before = Pt(0)
+    paragraph.paragraph_format.space_after = Pt(0)
+
+    run = paragraph.add_run()
+    run.add_picture(image_buffer, width=Cm(19.0))
+
+    output = BytesIO()
+    document.save(output)
+    output.seek(0)
+
+    return output
+
+def answer_sheet_create(request):
+    """
+    Alohida titul/javoblar varaqasi yaratish sahifasi.
+
+    Variant raqami ixtiyoriy:
+    - kiritilsa, avtomatik bo‘yaladi;
+    - bo‘sh qoldirilsa, o‘quvchi qo‘lda bo‘yaydi.
+    """
+
+    if request.method == "POST":
+        form = AnswerSheetGeneratorForm(request.POST)
+
+        if form.is_valid():
+            variant_number = form.cleaned_data.get("variant_number")
+            question_count = form.cleaned_data["question_count"]
+
+            docx_buffer = build_standalone_answer_sheet_docx(
+                variant_number=variant_number,
+                question_count=question_count,
+            )
+
+            response = HttpResponse(
+                docx_buffer.getvalue(),
+                content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+
+            if variant_number:
+                filename = f"titul_varaq_variant_{variant_number:03d}_{question_count}_savol.docx"
+            else:
+                filename = f"titul_varaq_blank_variant_{question_count}_savol.docx"
+
+            response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+            return response
+
+    else:
+        form = AnswerSheetGeneratorForm()
+
+    return render(
+        request,
+        "exams/answer_sheet_create.html",
+        {
+            "form": form,
+        }
+    )

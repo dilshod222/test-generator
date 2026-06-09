@@ -1,0 +1,191 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<div class="glass-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h1 class="page-title mb-1">
+                <i class="bi bi-clipboard-data text-primary"></i>
+                Tekshiruv natijalari
+            </h1>
+
+            <p class="page-subtitle mb-0">
+                {{ session.native_test.title }} · session #{{ session.id }}
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'word_native_scan_docx_download' session.id %}" class="btn btn-success">
+                <i class="bi bi-file-earmark-word"></i>
+                Natijalarni yuklab olish
+            </a>
+
+            <a href="{% url 'word_native_check' session.native_test.id %}" class="btn btn-outline-primary">
+                Yana tekshirish
+            </a>
+
+            <a href="{% url 'word_native_test_detail' session.native_test.id %}" class="btn btn-outline-secondary">
+                Testga qaytish
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="soft-card p-3 p-lg-4 mb-4">
+    <h4 class="mb-3">Individual natijalar</h4>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+            <tr>
+                <th>Fayl</th>
+                <th>Variant</th>
+                <th>Status</th>
+                <th>Natija</th>
+                <th>Foiz</th>
+                <th>To‘g‘ri savollar</th>
+                <th>Xato savollar</th>
+                <th>Bo‘sh / 2 ta javob</th>
+            </tr>
+            </thead>
+
+            <tbody>
+            {% for item in prepared_results %}
+            {% with result=item.result %}
+            <tr>
+                <td class="fw-bold">{{ result.file_name }}</td>
+
+                <td>
+                    {% if result.detected_variant_number %}
+                    Variant {{ result.detected_variant_number }}
+                    {% else %}
+                    -
+                    {% endif %}
+                </td>
+
+                <td>
+                    {% if result.status == "ok" %}
+                    <span class="badge text-bg-success">OK</span>
+                    {% else %}
+                    <span class="badge text-bg-danger">Error</span>
+                    {% endif %}
+                </td>
+
+                <td>
+                    {% if result.status == "ok" %}
+                    <b>{{ result.correct_count }}/{{ result.total_questions }}</b>
+                    {% else %}
+                    -
+                    {% endif %}
+                </td>
+
+                <td>
+                    {% if result.status == "ok" %}
+                    {{ result.score_percent }}%
+                    {% else %}
+                    -
+                    {% endif %}
+                </td>
+
+                <td>
+                    {% for q in item.correct_questions %}
+                    <span class="badge rounded-pill text-bg-success mb-1">{{ q }}</span>
+                    {% empty %}
+                    -
+                    {% endfor %}
+                </td>
+
+                <td>
+                    {% for q in result.wrong_questions %}
+                    <span class="badge rounded-pill text-bg-light border mb-1">{{ q }}</span>
+                    {% endfor %}
+
+                    {% for q in result.blank_questions %}
+                    <span class="badge rounded-pill text-bg-warning mb-1">{{ q }} blank</span>
+                    {% endfor %}
+
+                    {% for q in result.multiple_questions %}
+                    <span class="badge rounded-pill text-bg-danger mb-1">{{ q }} multiple</span>
+                    {% endfor %}
+
+                    {% if result.status != "ok" %}
+                    <span class="text-danger">{{ result.error_message }}</span>
+                    {% endif %}
+                </td>
+
+                <td>
+                    {% if item.invalid_count %}
+                    <span class="badge rounded-pill text-bg-warning">
+            {{ item.invalid_count }}
+        </span>
+
+                    <div class="small text-muted mt-1">
+                        Bo‘sh: {{ result.blank_count }} · 2 ta javob: {{ result.multiple_count }}
+                    </div>
+                    {% else %}
+                    0
+                    {% endif %}
+                </td>
+            </tr>
+
+            {% if result.status == "ok" %}
+            <tr>
+                <td colspan="8" class="bg-light">
+                    <div class="row g-3">
+                        <div class="col-lg-6">
+                            <div class="small fw-bold mb-2">
+                                O‘quvchi belgilagan javoblari:
+                            </div>
+
+                            {% for row in item.detected_summary %}
+                            {% if row.is_correct %}
+                            <span class="badge rounded-pill text-bg-success mb-1">
+        {{ row.question_number }}-{{ row.answer }}
+    </span>
+                            {% elif row.answer == "BLANK" %}
+                            <span class="badge rounded-pill text-bg-warning mb-1">
+        {{ row.question_number }}-BLANK
+    </span>
+                            {% elif row.answer == "MULTIPLE" %}
+                            <span class="badge rounded-pill text-bg-dark mb-1">
+        {{ row.question_number }}-MULTIPLE
+    </span>
+                            {% else %}
+                            <span class="badge rounded-pill text-bg-danger mb-1">
+        {{ row.question_number }}-{{ row.answer }}
+    </span>
+                            {% endif %}
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-lg-6">
+                            <div class="small fw-bold mb-2">
+                                Bazadagi to‘g‘ri javoblar:
+                            </div>
+
+                            {% for row in item.answer_key_summary %}
+                            <span class="badge rounded-pill text-bg-primary mb-1">
+                                                    {{ row.question_number }}-{{ row.answer }}
+                                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            {% endif %}
+            {% endwith %}
+            {% empty %}
+            <tr>
+                <td colspan="9" class="text-center text-muted">
+                    Natija yo‘q.
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+
+{% endblock %}

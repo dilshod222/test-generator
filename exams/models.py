@@ -3,119 +3,111 @@ from django.db import models
 
 class QuestionSet(models.Model):
     SUBJECT_CHOICES = [
-        ('matematika', 'Matematika'),
-        ('ona_tili', 'Ona tili'),
-        ('rus_tili', 'Rus tili'),
-        ('ingliz_tili', 'Ingliz tili'),
+        ("math", "Matematika"),
+        ("english", "Ingliz tili"),
+        ("russian", "Rus tili"),
+        ("uzbek", "Ona tili"),
+        ("other", "Boshqa"),
     ]
 
-    title = models.CharField(max_length=200, verbose_name="Test nomi")
+    title = models.CharField(max_length=255)
 
     subject = models.CharField(
-        max_length=100,
+        max_length=50,
         choices=SUBJECT_CHOICES,
-        default='matematika',
-        verbose_name="Fan"
+        default="math",
     )
 
-    grade = models.PositiveIntegerField(default=4, verbose_name="Sinf")
+    grade = models.PositiveIntegerField(default=4)
 
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
 
     def __str__(self):
         return self.title
 
 
 class Question(models.Model):
-    SUBJECT_CHOICES = [
-        ('matematika', 'Matematika'),
-        ('ona_tili', 'Ona tili'),
-        ('rus_tili', 'Rus tili'),
-        ('ingliz_tili', 'Ingliz tili'),
-    ]
-
     ANSWER_CHOICES = [
-        ('A', 'A'),
-        ('B', 'B'),
-        ('C', 'C'),
-        ('D', 'D'),
+        ("A", "A"),
+        ("B", "B"),
+        ("C", "C"),
+        ("D", "D"),
     ]
 
     question_set = models.ForeignKey(
         QuestionSet,
         on_delete=models.CASCADE,
         related_name="questions",
-        null=True,
-        blank=True,
-        verbose_name="Test bank"
     )
 
     subject = models.CharField(
-        max_length=100,
-        choices=SUBJECT_CHOICES,
-        default='matematika',
-        verbose_name="Fan"
+        max_length=50,
+        choices=QuestionSet.SUBJECT_CHOICES,
+        default="math",
     )
 
-    grade = models.PositiveIntegerField(default=4, verbose_name="Sinf")
+    grade = models.PositiveIntegerField(default=4)
 
-    topic = models.CharField(
-        max_length=200,
-        blank=True,
-        verbose_name="Mavzu"
-    )
-
-    text = models.TextField(verbose_name="Savol matni")
-
-    image = models.ImageField(
-        upload_to='questions/',
-        blank=True,
-        null=True,
-        verbose_name="Savol rasmi"
-    )
-
-    option_a = models.TextField(verbose_name="A variant")
-    option_b = models.TextField(verbose_name="B variant")
-    option_c = models.TextField(verbose_name="C variant")
-    option_d = models.TextField(verbose_name="D variant")
+    text = models.TextField()
+    option_a = models.TextField()
+    option_b = models.TextField()
+    option_c = models.TextField()
+    option_d = models.TextField()
 
     correct_answer = models.CharField(
         max_length=1,
         choices=ANSWER_CHOICES,
-        verbose_name="To‘g‘ri javob"
     )
 
-    created_at = models.DateTimeField(
-        auto_now_add=True,
-        verbose_name="Yaratilgan vaqt"
+    image = models.ImageField(
+        upload_to="questions/",
+        blank=True,
+        null=True,
     )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["id"]
 
     def __str__(self):
-        return self.text[:50]
+        return f"{self.question_set.title} - Question {self.id}"
 
 
 class GeneratedTest(models.Model):
+    title = models.CharField(max_length=255)
+
     question_set = models.ForeignKey(
         QuestionSet,
         on_delete=models.CASCADE,
         related_name="generated_tests",
-        null=True,
         blank=True,
-        verbose_name="Asosiy test bank"
+        null=True,
     )
 
-    title = models.CharField(max_length=200, verbose_name="Test nomi")
-    subject = models.CharField(max_length=100, verbose_name="Fan")
-    grade = models.PositiveIntegerField(default=4, verbose_name="Sinf")
-    question_count = models.PositiveIntegerField(verbose_name="Savollar soni")
-    variant_count = models.PositiveIntegerField(verbose_name="Variantlar soni")
-
-    shuffle_options = models.BooleanField(
-        default=True,
-        verbose_name="Javob variantlarini aralashtirish"
+    subject = models.CharField(
+        max_length=50,
+        choices=QuestionSet.SUBJECT_CHOICES,
+        default="math",
     )
+
+    grade = models.PositiveIntegerField(default=4)
+
+    question_count = models.PositiveIntegerField(default=0)
+    variant_count = models.PositiveIntegerField(default=1)
+
+    shuffle_options = models.BooleanField(default=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
 
     def __str__(self):
         return self.title
@@ -125,44 +117,202 @@ class TestVariant(models.Model):
     generated_test = models.ForeignKey(
         GeneratedTest,
         on_delete=models.CASCADE,
-        related_name="variants"
+        related_name="variants",
     )
 
-    variant_number = models.PositiveIntegerField(verbose_name="Variant raqami")
+    variant_number = models.PositiveIntegerField()
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["variant_number"]
+        unique_together = ("generated_test", "variant_number")
 
     def __str__(self):
         return f"{self.generated_test.title} - Variant {self.variant_number}"
 
 
 class VariantQuestion(models.Model):
-    test_variant = models.ForeignKey(
+    variant = models.ForeignKey(
         TestVariant,
         on_delete=models.CASCADE,
-        related_name="questions"
+        related_name="questions",
     )
 
     original_question = models.ForeignKey(
         Question,
-        on_delete=models.CASCADE
-    )
-
-    order = models.PositiveIntegerField(verbose_name="Tartib raqami")
-
-    text = models.TextField(verbose_name="Savol matni")
-
-    image = models.ImageField(
-        upload_to='variant_questions/',
+        on_delete=models.CASCADE,
+        related_name="variant_questions",
         blank=True,
         null=True,
-        verbose_name="Savol rasmi"
     )
 
-    option_a = models.TextField(verbose_name="A variant")
-    option_b = models.TextField(verbose_name="B variant")
-    option_c = models.TextField(verbose_name="C variant")
-    option_d = models.TextField(verbose_name="D variant")
+    order = models.PositiveIntegerField()
 
-    correct_answer = models.CharField(max_length=1, verbose_name="To‘g‘ri javob")
+    text = models.TextField()
+    option_a = models.TextField()
+    option_b = models.TextField()
+    option_c = models.TextField()
+    option_d = models.TextField()
+
+    correct_answer = models.CharField(
+        max_length=1,
+        choices=Question.ANSWER_CHOICES,
+    )
+
+    image = models.ImageField(
+        upload_to="variant_questions/",
+        blank=True,
+        null=True,
+    )
+
+    class Meta:
+        ordering = ["order"]
+        unique_together = ("variant", "order")
 
     def __str__(self):
-        return f"{self.test_variant} | {self.order}-savol"
+        return f"{self.variant} - Question {self.order}"
+
+
+class WordNativeTest(models.Model):
+    SUBJECT_CHOICES = [
+        ("math", "Matematika"),
+        ("english", "Ingliz tili"),
+        ("russian", "Rus tili"),
+        ("uzbek", "Ona tili"),
+        ("other", "Boshqa"),
+    ]
+
+    title = models.CharField(max_length=255)
+
+    subject = models.CharField(
+        max_length=50,
+        choices=SUBJECT_CHOICES,
+        default="math",
+    )
+
+    original_file = models.FileField(
+        upload_to="word_native/originals/",
+    )
+
+    variant_count = models.PositiveIntegerField(default=1)
+    question_count = models.PositiveIntegerField(default=0)
+
+    shuffle_questions = models.BooleanField(default=True)
+    shuffle_options = models.BooleanField(default=True)
+    include_answer_sheet = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class WordNativeVariant(models.Model):
+    native_test = models.ForeignKey(
+        WordNativeTest,
+        on_delete=models.CASCADE,
+        related_name="variants",
+    )
+
+    variant_number = models.PositiveIntegerField()
+
+    docx_file = models.FileField(
+        upload_to="word_native/variants/",
+        blank=True,
+        null=True,
+    )
+
+    answer_key = models.JSONField(default=dict)
+    answer_rows = models.JSONField(default=list)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["variant_number"]
+        unique_together = ("native_test", "variant_number")
+
+    def __str__(self):
+        return f"{self.native_test.title} - Variant {self.variant_number}"
+
+
+
+class WordNativeScanSession(models.Model):
+    native_test = models.ForeignKey(
+        WordNativeTest,
+        on_delete=models.CASCADE,
+        related_name="scan_sessions",
+    )
+
+    upload_file = models.FileField(
+        upload_to="word_native/scans/",
+        blank=True,
+        null=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.native_test.title} - Scan session {self.id}"
+
+
+class WordNativeScanResult(models.Model):
+    STATUS_CHOICES = [
+        ("ok", "OK"),
+        ("error", "Error"),
+    ]
+
+    session = models.ForeignKey(
+        WordNativeScanSession,
+        on_delete=models.CASCADE,
+        related_name="results",
+    )
+
+    variant = models.ForeignKey(
+        WordNativeVariant,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="scan_results",
+    )
+
+    file_name = models.CharField(max_length=255)
+
+    detected_variant_number = models.PositiveIntegerField(blank=True, null=True)
+
+    detected_answers = models.JSONField(default=dict)
+
+    total_questions = models.PositiveIntegerField(default=0)
+    correct_count = models.PositiveIntegerField(default=0)
+    wrong_count = models.PositiveIntegerField(default=0)
+    blank_count = models.PositiveIntegerField(default=0)
+    multiple_count = models.PositiveIntegerField(default=0)
+
+    wrong_questions = models.JSONField(default=list)
+    blank_questions = models.JSONField(default=list)
+    multiple_questions = models.JSONField(default=list)
+
+    score_percent = models.FloatField(default=0)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="ok",
+    )
+
+    error_message = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.file_name} - {self.correct_count}/{self.total_questions}"

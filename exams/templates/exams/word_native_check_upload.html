@@ -1,0 +1,87 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<div class="glass-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h1 class="page-title mb-1">
+                <i class="bi bi-upc-scan text-primary"></i>
+                Javoblarni tekshirish
+            </h1>
+
+            <p class="page-subtitle mb-0">
+                {{ native_test.title }} · {{ native_test.question_count }} savol · {{ native_test.variant_count }} variant
+            </p>
+        </div>
+
+        <a href="{% url 'word_native_test_detail' native_test.id %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i>
+            Testga qaytish
+        </a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="soft-card p-4">
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+
+                {% for field in form %}
+                    <div class="mb-3">
+                        <label for="{{ field.id_for_label }}" class="form-label">
+                            {{ field.label }}
+                        </label>
+
+                        {{ field }}
+
+                        {% if field.help_text %}
+                            <div class="form-text">
+                                {{ field.help_text }}
+                            </div>
+                        {% endif %}
+
+                        {% if field.errors %}
+                            <div class="text-danger small mt-1">
+                                {{ field.errors }}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle"></i>
+                    ZIP ichida bir nechta skan rasm bo‘lishi mumkin. Tizim variant raqamini o‘zi aniqlaydi.
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check2-circle"></i>
+                        Tekshirishni boshlash
+                    </button>
+
+                    <a href="{% url 'word_native_test_detail' native_test.id %}" class="btn btn-outline-secondary">
+                        Bekor qilish
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="soft-card p-4">
+            <h5 class="fw-bold mb-3">Skan talablari</h5>
+
+            <ul class="text-muted mb-0">
+                <li>Rasm .jpg, .png yoki .webp bo‘lsin.</li>
+                <li>Ko‘p rasm bo‘lsa ZIP qilib yuklang.</li>
+                <li>Javoblar doira ichini to‘liq bo‘yash orqali belgilanadi.</li>
+                <li>Variant raqami 001, 002, 003 tarzida bo‘yalgan bo‘lishi kerak.</li>
+                <li>Ism-familiya o‘qilmaydi; natijada fayl nomi ishlatiladi.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

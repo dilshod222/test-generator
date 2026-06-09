@@ -1,0 +1,106 @@
+{% extends 'exams/base.html' %}
+
+{% block content %}
+
+<div class="glass-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h1 class="page-title mb-1">
+                <i class="bi bi-ui-checks-grid text-primary"></i>
+                Titul varaq yaratish
+            </h1>
+
+            <p class="page-subtitle mb-0">
+                Variant raqami va savollar sonini kiriting. Word fayl avtomatik yaratiladi.
+            </p>
+        </div>
+
+        <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i>
+            Bosh sahifa
+        </a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="soft-card p-4">
+            <form method="post">
+                {% csrf_token %}
+
+                <div class="mb-3">
+                    <label for="{{ form.variant_number.id_for_label }}" class="form-label">
+                        {{ form.variant_number.label }}
+                    </label>
+
+                    {{ form.variant_number }}
+
+                    {% if form.variant_number.help_text %}
+                        <div class="form-text">
+                            {{ form.variant_number.help_text }}
+                        </div>
+                    {% endif %}
+
+                    {% if form.variant_number.errors %}
+                        <div class="text-danger small mt-1">
+                            {{ form.variant_number.errors }}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="mb-3">
+                    <label for="{{ form.question_count.id_for_label }}" class="form-label">
+                        {{ form.question_count.label }}
+                    </label>
+
+                    {{ form.question_count }}
+
+                    {% if form.question_count.help_text %}
+                        <div class="form-text">
+                            {{ form.question_count.help_text }}
+                        </div>
+                    {% endif %}
+
+                    {% if form.question_count.errors %}
+                        <div class="text-danger small mt-1">
+                            {{ form.question_count.errors }}
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="d-flex flex-wrap gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-download"></i>
+                        Word titul varaqni yuklash
+                    </button>
+
+                    <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+                        Bekor qilish
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="soft-card p-4">
+            <h5 class="fw-bold mb-3">Qanday ishlaydi?</h5>
+
+            <ul class="text-muted mb-0">
+                <li>Variant 4 kiritilsa, varaqda 004 avtomatik bo‘yaladi.</li>
+                <li>30 tagacha savol bitta ustunda chiqadi.</li>
+                <li>31–60 savol ikkita ustunda chiqadi.</li>
+                <li>Titul varaq dizayni eski standart holatda qoladi.</li>
+                <li>Bu fayl faqat titul/javoblar varaqasi uchun ishlatiladi.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

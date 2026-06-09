@@ -2,79 +2,139 @@
 
 {% block content %}
 
-<h2>Savol qo‘shish / tahrirlash</h2>
+<div class="glass-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h1 class="page-title mb-1">
+                <i class="bi bi-pencil-square text-primary"></i>
+                Savol qo‘shish / tahrirlash
+            </h1>
 
-{% if question_set %}
-    <p><b>Test bank:</b> {{ question_set.title }}</p>
-{% endif %}
-
-<form method="post" id="question-form" novalidate>
-    {% csrf_token %}
-
-    <p>
-        <label for="id_text">Savol matni:</label><br>
-        {{ form.text }}
-        {% if form.text.errors %}
-            <span style="color:red;">{{ form.text.errors }}</span>
-        {% endif %}
-    </p>
-
-    <p>
-        <label for="id_option_a">A variant:</label><br>
-        {{ form.option_a }}
-        {% if form.option_a.errors %}
-            <span style="color:red;">{{ form.option_a.errors }}</span>
-        {% endif %}
-    </p>
-
-    <p>
-        <label for="id_option_b">B variant:</label><br>
-        {{ form.option_b }}
-        {% if form.option_b.errors %}
-            <span style="color:red;">{{ form.option_b.errors }}</span>
-        {% endif %}
-    </p>
-
-    <p>
-        <label for="id_option_c">C variant:</label><br>
-        {{ form.option_c }}
-        {% if form.option_c.errors %}
-            <span style="color:red;">{{ form.option_c.errors }}</span>
-        {% endif %}
-    </p>
-
-    <p>
-        <label for="id_option_d">D variant:</label><br>
-        {{ form.option_d }}
-        {% if form.option_d.errors %}
-            <span style="color:red;">{{ form.option_d.errors }}</span>
-        {% endif %}
-    </p>
-
-    <p>
-        <label for="id_correct_answer">To‘g‘ri javob:</label><br>
-        {{ form.correct_answer }}
-        {% if form.correct_answer.errors %}
-            <span style="color:red;">{{ form.correct_answer.errors }}</span>
-        {% endif %}
-    </p>
-
-    {% if form.non_field_errors %}
-        <div style="color:red;">
-            {{ form.non_field_errors }}
+            {% if question_set %}
+                <p class="page-subtitle mb-0">
+                    Test bank: <b>{{ question_set.title }}</b>
+                </p>
+            {% else %}
+                <p class="page-subtitle mb-0">
+                    Savol ma’lumotlarini to‘ldiring.
+                </p>
+            {% endif %}
         </div>
-    {% endif %}
 
-    <button type="submit" id="save-button">Saqlash</button>
-</form>
+        {% if question_set %}
+            <a href="{% url 'question_set_detail' question_set.id %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i>
+                Ortga qaytish
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="soft-card p-4">
+    <form method="post" id="question-form" novalidate>
+        {% csrf_token %}
+
+        <div class="mb-4">
+            <label for="id_text" class="form-label">Savol matni:</label>
+            {{ form.text }}
+
+            {% if form.text.errors %}
+                <div class="text-danger small mt-1">
+                    {{ form.text.errors }}
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <label for="id_option_a" class="form-label">A variant:</label>
+                {{ form.option_a }}
+
+                {% if form.option_a.errors %}
+                    <div class="text-danger small mt-1">
+                        {{ form.option_a.errors }}
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-6">
+                <label for="id_option_b" class="form-label">B variant:</label>
+                {{ form.option_b }}
+
+                {% if form.option_b.errors %}
+                    <div class="text-danger small mt-1">
+                        {{ form.option_b.errors }}
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-6">
+                <label for="id_option_c" class="form-label">C variant:</label>
+                {{ form.option_c }}
+
+                {% if form.option_c.errors %}
+                    <div class="text-danger small mt-1">
+                        {{ form.option_c.errors }}
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-6">
+                <label for="id_option_d" class="form-label">D variant:</label>
+                {{ form.option_d }}
+
+                {% if form.option_d.errors %}
+                    <div class="text-danger small mt-1">
+                        {{ form.option_d.errors }}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="mt-4 mb-4">
+            <label for="id_correct_answer" class="form-label">To‘g‘ri javob:</label>
+            {{ form.correct_answer }}
+
+            {% if form.correct_answer.errors %}
+                <div class="text-danger small mt-1">
+                    {{ form.correct_answer.errors }}
+                </div>
+            {% endif %}
+        </div>
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle"></i>
+            Matematik formula, ildiz, kasr, daraja yoki rasm qo‘shish uchun editor ichidagi formula yoki image tugmalaridan foydalaning.
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" id="save-button" class="btn btn-primary">
+                <i class="bi bi-check2-circle"></i>
+                Saqlash
+            </button>
+
+            {% if question_set %}
+                <a href="{% url 'question_set_detail' question_set.id %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i>
+                    Bekor qilish
+                </a>
+            {% else %}
+                <a href="{% url 'question_set_list' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i>
+                    Bekor qilish
+                </a>
+            {% endif %}
+        </div>
+    </form>
+</div>
 
 <input type="file" id="editor-image-upload" accept="image/*" style="display:none;">
-
-{% if question_set %}
-    <p>
-        <a href="{% url 'question_set_detail' question_set.id %}">Ortga qaytish</a>
-    </p>
-{% endif %}
 
 <script src="https://cdn.tiny.cloud/1/8z5znl6sykete5izlo0hjhst0kdvkmvzxtxq6uidupkshmmu/tinymce/6/tinymce.min.js" referrerpolicy="origin"></script>
 
@@ -82,12 +142,31 @@
     tinymce.init({
         selector: '#id_text, #id_option_a, #id_option_b, #id_option_c, #id_option_d',
 
-        height: 300,
+        height: 320,
         menubar: false,
         branding: false,
         promotion: false,
 
         paste_data_images: true,
+        automatic_uploads: false,
+
+        /*
+            Muhim:
+            Formula va image src atributlari o‘zgarmasligi uchun.
+            Ayniqsa WIRIS formula image sifatida saqlanganda kerak bo‘ladi.
+        */
+        convert_urls: false,
+        relative_urls: false,
+        remove_script_host: false,
+
+        /*
+            TinyMCE ayrim maxsus atributlarni tozalab yubormasligi uchun.
+            WIRIS formula rasmlarida class, data-* va style atributlar qolishi kerak.
+        */
+        extended_valid_elements: '*[*]',
+        valid_children: '+body[style],+body[svg],+body[math]',
+
+        entity_encoding: 'raw',
 
         plugins: [
             'advlist',
@@ -122,15 +201,12 @@
         toolbar1: 'undo redo | blocks fontsize | bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link image charmap',
         toolbar2: 'preview media | forecolor backcolor emoticons | table | tiny_mce_wiris_formulaEditor tiny_mce_wiris_formulaEditorChemistry | code fullscreen',
 
-        extended_valid_elements: '*[*]',
-
         image_advtab: true,
+        file_picker_types: 'image',
 
         table_default_attributes: {
             border: '1'
         },
-
-        file_picker_types: 'image',
 
         file_picker_callback: function(callback, value, meta) {
             if (meta.filetype === 'image') {
@@ -164,6 +240,7 @@
             body {
                 font-family: Arial, sans-serif;
                 font-size: 14px;
+                line-height: 1.45;
             }
 
             img {
@@ -171,8 +248,14 @@
                 height: auto;
             }
 
+            img.Wirisformula {
+                max-width: none;
+                vertical-align: middle;
+            }
+
             table {
                 border-collapse: collapse;
+                width: auto;
             }
 
             table, th, td {
@@ -182,8 +265,20 @@
             th, td {
                 padding: 4px;
             }
+
+            p {
+                margin: 0 0 6px 0;
+            }
         `,
 
+        /*
+            WIRIS / MathType settings.
+            Eng muhim joy:
+            wiriseditorsavemode: 'image'
+            wirisimageformat: 'png'
+
+            Shunda formula HTML/MathML emas, image sifatida saqlanishi kerak.
+        */
         wirisimagebgcolor: '#FFFFFF',
         wirisimagesymbolcolor: '#000000',
         wiristransparency: 'true',
@@ -193,12 +288,22 @@
         wirisformulaeditorlang: 'en',
         wiriseditorsavemode: 'image',
         wirisimageformat: 'png',
-        wirispluginperformance: false
+        wirispluginperformance: false,
+
+        setup: function(editor) {
+            editor.on('change keyup setcontent', function() {
+                editor.save();
+            });
+        }
     });
 
     const form = document.getElementById('question-form');
 
     form.addEventListener('submit', function(event) {
+        /*
+            TinyMCE ichidagi barcha editorlarni real textarea ichiga yozamiz.
+            Bu bo‘lmasa Django eski/bo‘sh qiymatni saqlashi mumkin.
+        */
         tinymce.triggerSave();
 
         const text = document.getElementById('id_text').value.trim();
