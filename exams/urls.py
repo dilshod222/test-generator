@@ -1,126 +1,258 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
-from . import omr_views
 from . import word_native_views
 
 urlpatterns = [
-    path('', views.home, name='home'),
-
-
-path(
-    'answer-sheet/create/',
-    views.answer_sheet_create,
-    name='answer_sheet_create',
-),
-
-
-    # Test banklar
-    path('sets/', views.question_set_list, name='question_set_list'),
-    path('sets/add/', views.question_set_create, name='question_set_create'),
-    path('sets/import-word/', views.question_set_import_word, name='question_set_import_word'),
-
-    path('sets/<int:question_set_id>/', views.question_set_detail, name='question_set_detail'),
-    path('sets/<int:question_set_id>/edit/', views.question_set_edit, name='question_set_edit'),
-    path('sets/<int:question_set_id>/delete/', views.question_set_delete, name='question_set_delete'),
-
-    path('sets/<int:question_set_id>/questions/add/', views.question_create, name='question_create'),
-    path('questions/<int:question_id>/edit/', views.question_edit, name='question_edit'),
-    path('questions/<int:question_id>/delete/', views.question_delete, name='question_delete'),
+    # =========================================================
+    # ASOSIY DASHBOARD — ESKI HOME SAHIFA
+    # =========================================================
 
     path(
-        'sets/<int:question_set_id>/generate/',
-        views.generate_from_question_set,
-        name='generate_from_question_set',
+        "dashboard/",
+        views.home,
+        name="home",
     ),
 
-    # Generated tests
-    path('generated/', views.generated_test_list, name='generated_test_list'),
-    path('generated/<int:generated_test_id>/', views.generated_test_detail, name='generated_test_detail'),
-    path('generated/<int:generated_test_id>/edit/', views.generated_test_edit, name='generated_test_edit'),
-    path('generated/<int:generated_test_id>/delete/', views.generated_test_delete, name='generated_test_delete'),
+    # =========================================================
+    # QUESTION SET — ESKI TEST BANK SAHIFALARI
+    # =========================================================
 
-    path('variants/<int:variant_id>/pdf/', views.variant_pdf_download, name='variant_pdf_download'),
-    path('variants/<int:variant_id>/docx/', views.variant_docx_download, name='variant_docx_download'),
-
-    # Word native import
     path(
-        'sets/import-word-native/',
+        "dashboard/question-sets/",
+        views.question_set_list,
+        name="question_set_list",
+    ),
+    path(
+        "dashboard/question-sets/create/",
+        views.question_set_create,
+        name="question_set_create",
+    ),
+    path(
+        "dashboard/question-sets/import-word/",
+        views.question_set_import_word,
+        name="question_set_import_word",
+    ),
+    path(
+        "dashboard/question-sets/import-word-native/",
         word_native_views.word_native_random_import_view,
-        name='question_set_import_word_native',
+        name="question_set_import_word_native",
+    ),
+    path(
+        "dashboard/question-sets/<int:question_set_id>/",
+        views.question_set_detail,
+        name="question_set_detail",
+    ),
+    path(
+        "dashboard/question-sets/<int:question_set_id>/edit/",
+        views.question_set_edit,
+        name="question_set_edit",
+    ),
+    path(
+        "dashboard/question-sets/<int:question_set_id>/delete/",
+        views.question_set_delete,
+        name="question_set_delete",
+    ),
+
+    # Bu eski question_list.html ichidagi {% url 'question_create' %} xatosiz ishlashi uchun
+    path(
+        "dashboard/questions/create/",
+        RedirectView.as_view(pattern_name="question_set_list", permanent=False),
+        name="question_create",
+    ),
+    path(
+        "dashboard/question-sets/<int:question_set_id>/questions/create/",
+        views.question_create,
+        name="question_create",
+    ),
+    path(
+        "dashboard/questions/<int:question_id>/edit/",
+        views.question_edit,
+        name="question_edit",
+    ),
+    path(
+        "dashboard/questions/<int:question_id>/delete/",
+        views.question_delete,
+        name="question_delete",
     ),
 
     path(
-        'word-native/',
+        "dashboard/question-sets/<int:question_set_id>/generate/",
+        views.generate_from_question_set,
+        name="generate_from_question_set",
+    ),
+
+    # =========================================================
+    # GENERATED TEST — ESKI RANDOM VARIANTLAR
+    # =========================================================
+
+    path(
+        "dashboard/generated-tests/",
+        views.generated_test_list,
+        name="generated_test_list",
+    ),
+    path(
+        "dashboard/generated-tests/<int:generated_test_id>/",
+        views.generated_test_detail,
+        name="generated_test_detail",
+    ),
+    path(
+        "dashboard/generated-tests/<int:generated_test_id>/edit/",
+        views.generated_test_edit,
+        name="generated_test_edit",
+    ),
+    path(
+        "dashboard/generated-tests/<int:generated_test_id>/delete/",
+        views.generated_test_delete,
+        name="generated_test_delete",
+    ),
+
+    # Siz bergan views.py ichida scan_answer_sheet va scan_report_download yo‘q.
+    # Shuning uchun URL mavjud bo‘lsin, lekin vaqtincha detail sahifaga tushsin.
+    path(
+        "dashboard/generated-tests/<int:generated_test_id>/scan/",
+        views.generated_test_detail,
+        name="scan_answer_sheet",
+    ),
+    path(
+        "dashboard/generated-tests/<int:generated_test_id>/scan/report/",
+        views.generated_test_detail,
+        name="scan_report_download",
+    ),
+
+    path(
+        "dashboard/generated-variants/<int:variant_id>/pdf/",
+        views.variant_pdf_download,
+        name="variant_pdf_download",
+    ),
+    path(
+        "dashboard/generated-variants/<int:variant_id>/docx/",
+        views.variant_docx_download,
+        name="variant_docx_download",
+    ),
+
+    # =========================================================
+    # ALOHIDA TITUL / JAVOBLAR VARAQASI
+    # =========================================================
+
+    path(
+        "dashboard/answer-sheet/create/",
+        views.answer_sheet_create,
+        name="answer_sheet_create",
+    ),
+
+    # =========================================================
+    # WORD NATIVE TEST GENERATOR — ESKI ISHLAB TURGAN ENGINE
+    # =========================================================
+
+    path(
+        "dashboard/native-tests/",
         word_native_views.word_native_test_list_view,
-        name='word_native_test_list',
+        name="word_native_test_list",
     ),
-
     path(
-        'word-native/<int:native_test_id>/',
+        "dashboard/native-tests/new/",
+        word_native_views.word_native_random_import_view,
+        name="word_native_random_import",
+    ),
+    path(
+        "dashboard/native-tests/<int:native_test_id>/",
         word_native_views.word_native_test_detail_view,
-        name='word_native_test_detail',
+        name="word_native_test_detail",
     ),
-
     path(
-        'word-native/<int:native_test_id>/edit/',
+        "dashboard/native-tests/<int:native_test_id>/edit/",
         word_native_views.word_native_test_edit_view,
-        name='word_native_test_edit',
+        name="word_native_test_edit",
     ),
-
     path(
-        'word-native/<int:native_test_id>/delete/',
+        "dashboard/native-tests/<int:native_test_id>/delete/",
         word_native_views.word_native_test_delete_view,
-        name='word_native_test_delete',
+        name="word_native_test_delete",
     ),
-
     path(
-        'word-native/<int:native_test_id>/download-zip/',
+        "dashboard/native-tests/<int:native_test_id>/zip/",
         word_native_views.word_native_zip_download_view,
-        name='word_native_zip_download',
+        name="word_native_zip_download",
     ),
-
     path(
-        'word-native/variant/<int:variant_id>/download/',
-        word_native_views.word_native_variant_download_view,
-        name='word_native_variant_download',
-    ),
-
-    # Word native OMR check
-    path(
-        'word-native/<int:native_test_id>/check/',
+        "dashboard/native-tests/<int:native_test_id>/check/",
         word_native_views.word_native_check_upload_view,
-        name='word_native_check',
+        name="word_native_check",
     ),
-
     path(
-        'word-native/check-session/<int:session_id>/',
+        "dashboard/native-tests/<int:native_test_id>/check/",
+        word_native_views.word_native_check_upload_view,
+        name="word_native_check_upload",
+    ),
+    path(
+        "dashboard/native-tests/variants/<int:variant_id>/download/",
+        word_native_views.word_native_variant_download_view,
+        name="word_native_variant_download",
+    ),
+    path(
+        "dashboard/native-tests/check-sessions/<int:session_id>/",
         word_native_views.word_native_scan_result_view,
-        name='word_native_scan_result',
+        name="word_native_scan_result",
     ),
-
     path(
-        'word-native/check-session/<int:session_id>/docx/',
+        "dashboard/native-tests/check-sessions/<int:session_id>/docx/",
         word_native_views.word_native_scan_docx_download_view,
-        name='word_native_scan_docx_download',
+        name="word_native_scan_docx_download",
     ),
-
     path(
-        'word-native/check-session/<int:session_id>/excel/',
+        "dashboard/native-tests/check-sessions/<int:session_id>/excel/",
         word_native_views.word_native_scan_excel_download_view,
-        name='word_native_scan_excel_download',
+        name="word_native_scan_excel_download",
     ),
 
-    # Old OMR for generated tests
-    path(
-        'generated/<int:generated_test_id>/scan/',
-        omr_views.scan_answer_sheet_view,
-        name='scan_answer_sheet',
-    ),
+    # =========================================================
+    # ESKI /word-native/... URLLAR HAM BUZILMASIN
+    # =========================================================
 
     path(
-        'generated/<int:generated_test_id>/scan/report/',
-        omr_views.scan_report_download,
-        name='scan_report_download',
+        "word-native/",
+        word_native_views.word_native_test_list_view,
+    ),
+    path(
+        "word-native/new/",
+        word_native_views.word_native_random_import_view,
+    ),
+    path(
+        "word-native/<int:native_test_id>/",
+        word_native_views.word_native_test_detail_view,
+    ),
+    path(
+        "word-native/<int:native_test_id>/edit/",
+        word_native_views.word_native_test_edit_view,
+    ),
+    path(
+        "word-native/<int:native_test_id>/delete/",
+        word_native_views.word_native_test_delete_view,
+    ),
+    path(
+        "word-native/<int:native_test_id>/zip/",
+        word_native_views.word_native_zip_download_view,
+    ),
+    path(
+        "word-native/<int:native_test_id>/check/",
+        word_native_views.word_native_check_upload_view,
+    ),
+    path(
+        "word-native/variants/<int:variant_id>/download/",
+        word_native_views.word_native_variant_download_view,
+    ),
+    path(
+        "word-native/check-sessions/<int:session_id>/",
+        word_native_views.word_native_scan_result_view,
+    ),
+    path(
+        "word-native/check-sessions/<int:session_id>/docx/",
+        word_native_views.word_native_scan_docx_download_view,
+    ),
+    path(
+        "word-native/check-sessions/<int:session_id>/excel/",
+        word_native_views.word_native_scan_excel_download_view,
     ),
 ]

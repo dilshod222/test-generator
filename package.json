@@ -10,6 +10,12 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@mantine/core": "^9.3.1",
+    "@mantine/hooks": "^9.3.1",
+    "@mantine/notifications": "^9.3.1",
+    "@tabler/icons-react": "^3.44.0",
+    "axios": "^1.17.0",
+    "react-router-dom": "^7.17.0",
     "tinymce": "^8.6.0"
   }
 }
