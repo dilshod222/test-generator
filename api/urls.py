@@ -1,6 +1,8 @@
 from django.urls import path
 
 from . import views
+from exams import word_native_online_api as online_views
+
 
 urlpatterns = [
     path(
@@ -13,6 +15,29 @@ urlpatterns = [
         views.word_native_import_api,
         name="api_word_native_import",
     ),
+
+    # ONLINE TEST API
+    path(
+        "word-native/tests/<int:test_id>/online/",
+        online_views.word_native_online_variants_api,
+        name="api_word_native_online_variants",
+    ),
+    path(
+        "word-native/tests/<int:test_id>/online/<int:variant_id>/",
+        online_views.word_native_online_variant_api,
+        name="api_word_native_online_variant",
+    ),
+    path(
+        "word-native/tests/<int:test_id>/online/<int:variant_id>/questions/<int:question_number>/",
+        online_views.word_native_online_question_api,
+        name="api_word_native_online_question",
+    ),
+    path(
+        "word-native/tests/<int:test_id>/online/<int:variant_id>/submit/",
+        online_views.word_native_online_submit_api,
+        name="api_word_native_online_submit",
+    ),
+
     path(
         "word-native/tests/<int:test_id>/",
         views.word_native_test_detail_api,
