@@ -35,7 +35,7 @@ def files():
 
 
 def remote_files(server):
-    out = ssh(server, f"cd {REMOTE}/data/media && sudo find . -type f -printf '%s %P\\n'", capture_output=True).stdout
+    out = ssh(server, f"sudo find {REMOTE}/data/media -type f -printf '%s %P\\n'", capture_output=True).stdout
     return {name: int(size) for size, name in (line.split(" ", 1) for line in out.decode().splitlines())}
 
 
@@ -107,7 +107,7 @@ def main():
             ssh(server, f"cd {REMOTE} && sudo docker compose --profile bot stop sayt bot")
             send_database(server)
             # Serverdagi avvalgi baza ham saqlab qo'yiladi.
-            ssh(server, f"cd {REMOTE}/data/data && sudo sh -c '[ ! -f db.sqlite3 ] || mv db.sqlite3 oldingi_$(date +%s).sqlite3; "
+            ssh(server, f"sudo sh -c 'cd {REMOTE}/data/data && {{ [ ! -f db.sqlite3 ] || mv db.sqlite3 oldingi_$(date +%s).sqlite3; }} && "
                         f"mv yangi.sqlite3 db.sqlite3' && cd {REMOTE} && sudo docker compose up -d --wait "
                         f"&& sudo docker compose --profile bot up -d bot && sleep 20 && sudo docker compose logs --tail 5 bot")
         except BaseException:
