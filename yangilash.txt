@@ -1,0 +1,93 @@
+NAME                     IMAGE            COMMAND                  SERVICE   CREATED         STATUS                   PORTS
+test-generator-https-1   caddy:2          "caddy run --config …"   https     8 seconds ago   Up 7 seconds             0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 0.0.0.0:443->443/udp, [::]:443->443/udp, 2019/tcp
+test-generator-sayt-1    test-generator   "sh -c 'set -e; pyth…"   sayt      8 seconds ago   Up 7 seconds (healthy)   
+HOLAT [boshida]: sayt 200, kod Give the trial start the site user name, migratsiya 45, foydalanuvchi 1, yangi fayl yoq
+=== 1 buzuq test
+2026-12-26 19:42:21 yangi kod: 8de814f buzuq test
+2026-12-26 19:43:26 Yangi kod saytga o'rnatilmadi: avtomatik testlar o'tmadi. Sayt va bot eski versiyada ishlayapti. O'zgarish: "buzuq test". Tuzatish uchun Claude'ga yozing.
+/usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+Found 156 test(s).
+Creating test database for alias 'default'...
+System check identified no issues (0 silenced).
+/usr/local/lib/python3.11/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /app/staticfiles/
+  mw_instance = middleware(adapted_handler)
+..................F................EOF marker not found
+.................................................Test 1 bitta chatga yuborilmadi (sendMessage)
+.Test 1 bitta chatga yuborilmadi (sendMessage)
+...............[0;93m2026-12-27 00:43:20.571148368 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+..............ssssss...........................s........
+======================================================================
+FAIL: test_buzuq (accounts.tests.Buzuq.test_buzuq)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/app/accounts/tests.py", line 486, in test_buzuq
+    self.fail("ataylab")
+AssertionError: ataylab
+
+----------------------------------------------------------------------
+Ran 156 tests in 30.998s
+
+FAILED (failures=1, skipped=7)
+Destroying test database for alias 'default'...
+65 soniya
+HOLAT [1 buzuq test]: sayt 200, kod Give the trial start the site user name, migratsiya 45, foydalanuvchi 1, yangi fayl yoq
+=== 1b usha kod qayta sinalmaydi
+0 soniya
+HOLAT [1b usha kod qayta sinalmaydi]: sayt 200, kod Give the trial start the site user name, migratsiya 45, foydalanuvchi 1, yangi fayl yoq
+=== 2 yigilmaydi
+2026-12-26 19:43:26 yangi kod: 4e99c40 yigilmaydi
+1 soniya
+HOLAT [2 yigilmaydi]: sayt 200, kod Give the trial start the site user name, migratsiya 45, foydalanuvchi 1, yangi fayl yoq
+=== 3 ishga tushmaydi, qaytadi
+2026-12-26 19:43:27 yangi kod: 26e6066 ishga tushmaydi
+2026-12-26 19:44:30 Yangi kod saytga o'rnatilmadi: yangi versiya ishga tushmadi, eskisi qaytarildi. Sayt va bot eski versiyada ishlayapti. O'zgarish: "ishga tushmaydi". Tuzatish uchun Claude'ga yozing.
+
+/usr/local/lib/python3.11/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /app/staticfiles/
+  mw_instance = middleware(adapted_handler)
+/usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+ Container test-generator-sayt-1  Recreate
+ Container test-generator-sayt-1  Recreated
+ Container test-generator-https-1  Running
+ Container test-generator-sayt-1  Starting
+ Container test-generator-sayt-1  Started
+ Container test-generator-https-1  Waiting
+ Container test-generator-sayt-1  Waiting
+ Container test-generator-https-1  Healthy
+container test-generator-sayt-1 is unhealthy
+ Container test-generator-sayt-1  Stopping
+ Container test-generator-sayt-1  Stopped
+ Container test-generator-sayt-1  Recreate
+ Container test-generator-sayt-1  Recreated
+ Container test-generator-https-1  Running
+ Container test-generator-sayt-1  Starting
+ Container test-generator-sayt-1  Started
+ Container test-generator-https-1  Waiting
+ Container test-generator-sayt-1  Waiting
+ Container test-generator-https-1  Healthy
+ Container test-generator-sayt-1  Healthy
+63 soniya
+HOLAT [3 ishga tushmaydi, qaytadi]: sayt 200, kod Give the trial start the site user name, migratsiya 45, foydalanuvchi 1, yangi fayl yoq
+=== 4 togri kod
+2026-12-26 19:44:31 yangi kod: ba1ebd4 togri kod
+2026-12-26 19:45:22 Sayt yangilandi: "togri kod".
+55 soniya
+HOLAT [4 togri kod]: sayt 200, kod togri kod, migratsiya 46, foydalanuvchi 1, yangi fayl YANGI
+=== 4b yangi kod yoq
+0 soniya
+HOLAT [4b yangi kod yoq]: sayt 200, kod togri kod, migratsiya 46, foydalanuvchi 1, yangi fayl YANGI
+total 976
+-rw------- 1 root root 331776 Dec 26 19:45 db.sqlite3
+-rw-r--r-- 1 root root 331776 Dec 26 19:44 yangilash_xato.sqlite3
+-rw------- 1 root root 331776 Dec 26 19:45 yangilashdan_oldin.sqlite3
+REPOSITORY                                   TAG       IMAGE ID       CREATED          SIZE
+test-generator                               latest    60b3cc7e8627   55 seconds ago   1.54GB
+test-generator                               oldingi   e8b775026a32   3 minutes ago    1.54GB
+ghcr.io/github/gh-aw-firewall/squid          latest    4c45093b75f9   4 weeks ago      57.3MB
+ghcr.io/github/gh-aw-firewall/agent          latest    6e8b1a030c06   4 weeks ago      1.04GB
+ghcr.io/github/gh-aw-firewall/api-proxy      latest    00a76fa7c38c   4 weeks ago      376MB
+ghcr.io/github/gh-aw-mcpg                    latest    bb046d3e0e67   4 weeks ago      187MB
+ghcr.io/dependabot/dependabot-updater-core   latest    151f0aecd116   4 weeks ago      846MB
+ghcr.io/github/github-mcp-server             latest    f590a28965b6   4 weeks ago      51.1MB
+caddy                                        2         5813f7eb9b94   7 weeks ago      65.3MB
