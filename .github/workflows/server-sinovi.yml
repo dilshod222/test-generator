@@ -43,7 +43,7 @@ jobs:
           printf 'SAYT=localhost\nSITE_USERNAME=ustoz\nSITE_PASSWORD=\nSECRET_KEY=%s\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_WEBHOOK_SECRET=\nADMIN_API_KEY=%s\n' "$(openssl rand -hex 30)" "${KALIT:=$(openssl rand -hex 24)}" > .env
           {
             set -x
-            docker tag sayt test-generator
+            docker tag sayt test-generator; sudo ss -lntup | grep -E ":(80|443) "
             sudo bash ornatish.sh 2>&1 | tail -15
             sleep 3
             curl -sk -o /dev/null -w 'https kirish %{http_code}\n' https://localhost/accounts/login/
