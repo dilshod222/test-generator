@@ -1,4 +1,6 @@
 .git
+.github
+rasmlar
 .venv
 venv
 **/node_modules

@@ -1,0 +1,33 @@
+# Serverga qo'yishdan oldin: dastur Arm Linuxda Wordsiz ishlashini tekshiradi. Haqiqiy testlar ishlatilmaydi.
+name: Server sinovi
+on:
+  push:
+    branches: [server-tayyorlash]
+permissions:
+  contents: write
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Yig'ish
+        run: docker build -f deploy/Dockerfile -t sayt . 2>&1 | tee yigish.log | tail -5; exit ${PIPESTATUS[0]}
+      - name: Avtomatik testlar
+        if: always()
+        run: |
+          mkdir -p natija && chmod 777 natija
+          docker run --rm -e TEST_GENERATOR_RUNTIME_DIR=/tmp sayt python manage.py test accounts exams > natija/testlar.txt 2>&1 || true
+          tail -40 natija/testlar.txt
+      - name: PDF sinovi
+        if: always()
+        run: |
+          docker run --rm -v "$PWD/natija:/natija" sayt python deploy/pdf_sinovi.py /natija > natija/pdf.txt 2>&1 || true
+          tail -20 natija/pdf.txt; docker run --rm sayt sh -c 'fc-match "Cambria Math"; soffice --version' | tee natija/shrift.txt
+          tail -60 yigish.log > natija/yigish.txt
+      - name: Natijani saqlash
+        if: always()
+        run: |
+          cd natija && git init -q -b server-sinovi-natija && git add -A
+          git -c user.name=sinov -c user.email=sinov@users.noreply.github.com commit -qm natija
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" server-sinovi-natija
