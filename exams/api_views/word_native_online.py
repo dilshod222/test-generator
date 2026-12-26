@@ -418,6 +418,28 @@ def collect_document_body_elements(document):
     return elements
 
 
+def option_table_cells(table):
+    """Javoblar bir qatorda (jadvalda) bo'lsa, har bir katakni alohida javob qatori qilib beradi."""
+    items = []
+    for cell in table.iter():
+        if local_name(getattr(cell, "tag", "")) != "tc":
+            continue
+        for child in cell:
+            if local_name(getattr(child, "tag", "")) in {"p", "tbl"}:
+                text = element_text(child)
+                if text:
+                    items.append({"element": child, "text": text})
+
+    labels = {is_option_start(item["text"]) for item in items} - {""}
+    return items if len(labels) >= 2 and is_option_start(items[0]["text"]) else None
+
+
+def is_plain_text(elements):
+    """Formula, rasm, jadval, daraja va indeks bo'lmasa, matnni rasmga aylantirish shart emas."""
+    special = {"oMath", "drawing", "pict", "object", "tbl", "vertAlign", "sym", "br"}
+    return not any(local_name(getattr(node, "tag", "")) in special for element in elements for node in element.iter())
+
+
 def parse_variant_docx_blocks(variant):
     path = get_variant_docx_path(variant)
 
@@ -441,7 +463,10 @@ def parse_variant_docx_blocks(variant):
         return []
 
     part = document.part
-    body_items = collect_document_body_elements(document)
+    body_items = []
+    for item in collect_document_body_elements(document):
+        is_table = local_name(getattr(item["element"], "tag", "")) == "tbl"
+        body_items.extend((is_table and option_table_cells(item["element"])) or [item])
 
     questions = []
     current_question = None
@@ -453,6 +478,12 @@ def parse_variant_docx_blocks(variant):
 
         question_number = is_question_start(text)
         option_label = is_option_start(text)
+
+        # Savol ichidagi "1) ... 2) ..." ro'yxati yangi savol emas: yangisi javoblardan keyin va tartib bilan keladi.
+        if question_number and current_question and (
+            question_number <= current_question["number"] or len(current_question["options"]) < 2
+        ):
+            question_number = None
 
         if question_number:
             if current_question:
@@ -1021,7 +1052,8 @@ def patch_docx_image_relationships_for_elements(docx_path, elements, part):
     os.replace(temp_path, docx_path)
 
 
-def convert_docx_to_pdf_with_word(docx_path, pdf_path):
+def convert_docx_files_with_word(pairs):
+    """[(docx, pdf), ...]: Word bir marta ochiladi, chunki ishga tushishi eng ko'p vaqt oladi."""
     if not WORD_COM_AVAILABLE:
         return False
 
@@ -1035,30 +1067,33 @@ def convert_docx_to_pdf_with_word(docx_path, pdf_path):
         word.Visible = False
         word.DisplayAlerts = 0
 
-        doc = word.Documents.Open(
-            os.path.abspath(docx_path),
-            ReadOnly=True,
-            AddToRecentFiles=False,
-        )
+        for docx_path, pdf_path in pairs:
+            doc = word.Documents.Open(
+                os.path.abspath(docx_path),
+                ReadOnly=True,
+                AddToRecentFiles=False,
+            )
 
-        doc.ExportAsFixedFormat(
-            OutputFileName=os.path.abspath(pdf_path),
-            ExportFormat=17,
-            OpenAfterExport=False,
-            OptimizeFor=0,
-            Range=0,
-            From=1,
-            To=1,
-            Item=0,
-            IncludeDocProps=True,
-            KeepIRM=True,
-            CreateBookmarks=0,
-            DocStructureTags=True,
-            BitmapMissingFonts=True,
-            UseISO19005_1=False,
-        )
+            doc.ExportAsFixedFormat(
+                OutputFileName=os.path.abspath(pdf_path),
+                ExportFormat=17,
+                OpenAfterExport=False,
+                OptimizeFor=0,
+                Range=0,
+                From=1,
+                To=1,
+                Item=0,
+                IncludeDocProps=True,
+                KeepIRM=True,
+                CreateBookmarks=0,
+                DocStructureTags=True,
+                BitmapMissingFonts=True,
+                UseISO19005_1=False,
+            )
+            doc.Close(False)
+            doc = None
 
-        return os.path.exists(pdf_path)
+        return all(os.path.exists(pdf_path) for _, pdf_path in pairs)
 
     except Exception:
         return False
@@ -1080,6 +1115,10 @@ def convert_docx_to_pdf_with_word(docx_path, pdf_path):
             pythoncom.CoUninitialize()
         except Exception:
             pass
+
+
+def convert_docx_to_pdf_with_word(docx_path, pdf_path):
+    return convert_docx_files_with_word([(docx_path, pdf_path)])
 
 
 def crop_white_margins(image, margin=8):
@@ -1181,7 +1220,38 @@ def render_elements_with_word_to_data_url(elements, part):
     return None
 
 
+def prerender_elements(groups, part):
+    """Bitta savolning matni va javoblarini Wordni bir marta ochib rasmga aylantiradi (keshga)."""
+    if not (DOCX_AVAILABLE and WORD_COM_AVAILABLE and FITZ_AVAILABLE and PIL_AVAILABLE):
+        return
+    waiting = {element_cache_key(elements): elements for elements in groups if elements and not is_plain_text(elements)}
+    waiting = {key: elements for key, elements in waiting.items() if key not in CELL_RENDER_CACHE}
+    if len(waiting) < 2:
+        return
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        pairs = {}
+        for index, (key, elements) in enumerate(waiting.items()):
+            docx_path = os.path.join(temp_dir, f"block{index}.docx")
+            try:
+                build_temp_docx_from_elements(elements, docx_path)
+                patch_docx_image_relationships_for_elements(docx_path, elements, part)
+            except Exception:
+                continue
+            pairs[key] = (docx_path, os.path.join(temp_dir, f"block{index}.pdf"))
+        convert_docx_files_with_word(list(pairs.values()))
+        for key, (_, pdf_path) in pairs.items():
+            rendered = render_pdf_first_page_to_data_url(pdf_path) if os.path.exists(pdf_path) else None
+            if rendered:
+                CELL_RENDER_CACHE[key] = rendered
+
+
 def content_from_elements_as_image(elements, part, fallback_text=""):
+    if is_plain_text(elements):
+        text = clean_online_text("\n".join(element_text(element) for element in elements))
+        if text:
+            return {"text": text, "images": []}
+
     rendered = render_elements_with_word_to_data_url(elements, part)
 
     if rendered:
@@ -1250,6 +1320,13 @@ def build_question_detail(test, variant, question_number):
     question_elements = strip_question_number_from_first_element(
         block.get("question_elements", []),
         question_number,
+    )
+
+    prerender_elements(
+        [question_elements]
+        + [strip_option_label_from_first_element(option.get("elements", []), option.get("label"))
+           for option in block.get("options", [])],
+        block["part"],
     )
 
     content = content_from_elements_as_image(

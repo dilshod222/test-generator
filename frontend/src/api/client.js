@@ -52,7 +52,16 @@ function plainMessage(error) {
 }
 
 // Kirish muddati tugagan bo'lsa — kirish sahifasiga. Texnik xato matni o'rniga tushunarli xabar.
-api.interceptors.response.use(undefined, (error) => {
+api.interceptors.response.use(undefined, async (error) => {
+  // Server bir necha soniyaga uzilib qolsa, sahifa o‘zi qayta so‘raydi (faqat o‘qish so‘rovlari).
+  const { config } = error;
+  const lost = !error?.response || (error.response.status >= 502 && error.response.status !== 507);
+  if (config?.method === "get" && lost && !axios.isCancel(error) && error.code !== "ECONNABORTED"
+    && !error.response?.data?.detail && (config.retries || 0) < 3) {
+    config.retries = (config.retries || 0) + 1;
+    await new Promise((resolve) => setTimeout(resolve, 1500 * config.retries));
+    return api(config);
+  }
   if (error?.response?.status === 401) window.location.assign("/accounts/login/");
   if (!axios.isCancel(error)) error.message = plainMessage(error);
   return Promise.reject(error);
