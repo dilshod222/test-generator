@@ -40,6 +40,9 @@ import { useToast } from "../components/ui/ToastProvider";
 import DashboardBreadcrumbs from "../components/ui/DashboardBreadcrumbs";
 import WordFormatGuideModal from "../components/wordNative/WordFormatGuideModal";
 
+// Ba’zi telefonlar faqat kengaytma yozilsa, PDFni tanlashga ruxsat bermaydi.
+const TEST_FILES = ".doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
 const MODE_TEST_BANK = "test_bank";
 const MODE_QUESTION_BASES = "question_bases";
 const MODE_STUDENTS = "students";
@@ -51,7 +54,7 @@ const modeDescriptions = {
     color: "blue",
     icon: IconDatabase,
     shortDescription: "Yuklagan Word yoki matnli PDF faylingizdagi savollarni random qiladi.",
-    note: "PDF fayl matni tanlanadigan bo‘lishi kerak. Skanerlangan PDFni OCRdan o‘tkazib yuklang.",
+    note: "PDF Worddan yoki boshqa dasturdan saqlangan bo‘lsin. Qog‘ozdan rasmga olingan yoki skanerlangan PDF o‘qilmaydi.",
   },
   [MODE_QUESTION_BASES]: {
     title: "Savollar bazasi bo‘yicha generation qilish",
@@ -61,7 +64,7 @@ const modeDescriptions = {
     shortDescription:
       "Har bir savol bazasini Word yoki PDF faylda alohida yuklashingiz mumkin.",
     note:
-      "PDF matni tanlanadigan bo‘lishi kerak; skanerlangan fayl OCRdan o‘tkazilsin.",
+      "PDF Worddan yoki boshqa dasturdan saqlangan bo‘lsin. Skanerlangan PDF o‘qilmaydi.",
   },
   [MODE_STUDENTS]: {
     title: "O‘quvchilar bazasi bo‘yicha generation qilish",
@@ -139,7 +142,7 @@ function BaseFileInputRow({ index, value, canRemove, onChange, onRemove }) {
           label={`${index + 1}-savol bazasi fayli`}
           description="Har bir .doc, .docx yoki matnli .pdf fayl alohida baza sifatida ishlatiladi"
           placeholder=".doc, .docx yoki .pdf fayl tanlang"
-          accept=".doc,.docx,.pdf"
+          accept={TEST_FILES}
           value={value}
           onChange={onChange}
           leftSection={<IconFileTypeDocx size={18} />}
@@ -492,12 +495,12 @@ export default function WordNativeCreatePage() {
                   <FileInput
                     label={
                       selectedMode === MODE_STUDENTS
-                        ? "Test bazasi Word fayli"
-                        : "Word fayl"
+                        ? "Test bazasi: Word yoki PDF fayl"
+                        : "Word yoki PDF fayl"
                     }
-                    description="Word yoki matni tanlanadigan PDF fayl. Savol matni va A), B), C), D) javoblari bo‘lishi kerak. To‘g‘ri javoblarni generatsiyadan keyin kiritasiz."
+                    description="Word yoki matni tanlanadigan PDF fayl. Savol matni va A), B), C), D) javoblari bo‘lishi kerak. Faylda javoblar kaliti bo‘lmasa, to‘g‘ri javoblarni keyin kiritasiz."
                     placeholder=".doc, .docx yoki .pdf fayl tanlang"
-                    accept=".doc,.docx,.pdf"
+                    accept={TEST_FILES}
                     value={wordFile}
                     onChange={setWordFile}
                     leftSection={<IconFileTypeDocx size={18} />}

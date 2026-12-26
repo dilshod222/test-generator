@@ -204,14 +204,53 @@ class TelegramAccountTests(TestCase):
         self.assertFalse(AllowedUser.objects.exists())
         self.assertEqual(self.open().json()["url"], "/accounts/login/")
 
-    def test_file_link(self):
-        test = WordNativeTest.objects.create(title="T", owner=self.user, original_file="x.docx")
-        path = f"/api/word-native/tests/{test.pk}/?a=1"
-        self.assertEqual(self.client.post("/telegram/link/", {"path": path}).status_code, 403)
+    def press(self, path):
+        """Yuklab olish tugmasi: (javob, fon ishiga berilgan argumentlar)."""
+        with patch("telegram_app.files._worker.submit") as submit, patch("telegram_app.miniapp.bot_call"):
+            response = self.client.post("/telegram/send/", {"path": path})
+        return response, submit.call_args and submit.call_args.args[1:]
+
+    def test_download_goes_to_own_chat(self):
+        self.assertEqual(self.press("/api/word-native/tests/1/zip/")[0].status_code, 403)
         AllowedUser.objects.create(user_id=777, account=self.user)
         self.open()
-        self.assertEqual(self.client.post("/telegram/link/", {"path": "/admin/"}).status_code, 400)
-        url = self.client.post("/telegram/link/", {"path": path}).content.decode()
+        for wrong in ("/admin/", "https://boshqa.uz/api/", "/api/x/?tgk=1"):
+            self.assertEqual(self.press(wrong)[0].status_code, 400)
+        test = WordNativeTest.objects.create(title="T", owner=self.user, original_file="x.docx")
+        response, args = self.press(f"/api/word-native/tests/{test.pk}/answer-sheets.pdf/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(args[:2], (self.user, 777))
+        self.assertIsNone(self.press(f"/api/word-native/tests/{test.pk}/answer-sheets.pdf/")[1])  # ikkinchi bosish
+
+    @patch("telegram_app.files.bot_call")
+    def test_file_is_sent_with_its_name_and_only_to_its_owner(self, bot):
+        from django.http import HttpResponse
+        from telegram_app.files import send_file
+        from exams.scope import unchanged
+        file = HttpResponse(b"%PDF", content_type="application/pdf",
+                            headers={"Content-Disposition": "attachment; filename*=utf-8''1-test%20%CA%BBa.pdf"})
+        test = WordNativeTest.objects.create(title="T", owner=self.user, original_file="x.docx")
+        path = f"/api/word-native/tests/{test.pk}/zip/"
+        with unchanged():
+            with patch("telegram_app.files.resolve") as resolve:
+                resolve.return_value.func = lambda request: file
+                resolve.return_value.args, resolve.return_value.kwargs = (), {}
+                send_file(self.user, 777, path, lambda: "https://sayt/x")
+            self.assertEqual(bot.call_args.args, ("sendDocument", {"chat_id": 777}, ("1-test ʻa.pdf", b"%PDF")))
+            with patch("telegram_app.files.resolve") as resolve, patch("telegram_app.files.MAX_FILE", 3):
+                resolve.return_value.func = lambda request: file
+                resolve.return_value.args, resolve.return_value.kwargs = (), {}
+                send_file(self.user, 777, path, lambda: "https://sayt/x")
+            self.assertIn("https://sayt/x", str(bot.call_args.args[1]["reply_markup"]))
+            bot.reset_mock()
+            send_file(get_user_model().objects.create_user("vali"), 888, path, None)
+        self.assertEqual([c.args[0] for c in bot.call_args_list], ["sendMessage"])
+        self.assertIn("topilmadi", bot.call_args.args[1]["text"].lower())
+
+    def test_large_file_link(self):
+        from telegram_app.miniapp import signed_path
+        test = WordNativeTest.objects.create(title="T", owner=self.user, original_file="x.docx")
+        url = signed_path(self.user, f"/api/word-native/tests/{test.pk}/?a=1")
         other = self.client_class()
         self.assertEqual(other.get(url).status_code, 200)
         self.assertEqual(other.delete(url).status_code, 401)

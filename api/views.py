@@ -536,6 +536,14 @@ def run_omr_in_parallel(scan_files, question_count, fill_threshold):
         return list(pool.map(work, scan_files))
 
 
+def missing_variant_message(native_test, variant_number, id_number):
+    number = variant_number if variant_number is not None else id_number
+    if number is None:
+        return "Varaqdagi variant raqami o‘qilmadi. Variant va ID doirachalari bo‘yalganini tekshirib, varaqni to‘liq suratga oling."
+    return (f"“{native_test.title}” testida {number}-variant yo‘q: unda {native_test.variants.count()} ta variant bor. "
+            "Varaq boshqa testniki bo‘lishi mumkin. O‘sha varaq chiqarilgan testni ochib tekshiring.")
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @parser_classes([MultiPartParser, FormParser])
@@ -665,12 +673,8 @@ def word_native_check_api(request, test_id):
                             detected_answers=detected_answers,
                             total_questions=native_test.question_count,
                             status="error",
-                            error_message=(
-                                "Variant aniqlanmadi yoki bazada topilmadi. "
-                                f"O'qilgan variant: {detected_variant_number or '-'}, "
-                                f"o'qilgan ID: {str(detected_id_number).zfill(4) if detected_id_number is not None else '-'}"
-                                + (f". {omr_result['quality_warning']}" if omr_result.get("quality_warning") else "")
-                            ),
+                            error_message=missing_variant_message(
+                                native_test, detected_variant_number, detected_id_number),
                         )
                         continue
 
