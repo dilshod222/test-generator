@@ -70,7 +70,7 @@ export default function WordNativeHomePage() {
       showToast({
         type: "success",
         title: "Test tiklandi",
-        message: `${imported.title}: ${imported.variant_count} ta variant saqlandi. Javob kalitlarini Javoblarni kiritish sahifasida to‘ldiring.`,
+        message: `${imported.title}: ${imported.variant_count} ta variant saqlandi.${imported.answers_ready ? " Javoblar ham joyida." : " Javob kalitlarini Javoblarni kiritish sahifasida to‘ldiring."}`,
         duration: 5000,
       });
       navigate(`/dashboard/${imported.id}`);
@@ -78,7 +78,7 @@ export default function WordNativeHomePage() {
       showToast({
         type: "error",
         title: "Test tiklanmadi",
-        message: error?.response?.data?.detail || error?.message || "Umumiy Word faylini o‘qib bo‘lmadi.",
+        message: error?.response?.data?.detail || error?.message || "Tiklash faylini o‘qib bo‘lmadi.",
         duration: 7000,
       });
     } finally {
@@ -186,7 +186,7 @@ export default function WordNativeHomePage() {
           </p>
 
           <Group gap="sm" mt="lg">
-            <input ref={bundleInputRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={handleBundleImport} />
+            <input ref={bundleInputRef} type="file" hidden onChange={handleBundleImport} />
             <Button
               className="soft-button"
               size="lg"

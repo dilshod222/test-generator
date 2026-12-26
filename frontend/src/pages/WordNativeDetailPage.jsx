@@ -25,6 +25,7 @@ import {
   IconFileText,
   IconFileTypePdf,
   IconPrinter,
+  IconRestore,
   IconScan,
 } from "@tabler/icons-react";
 
@@ -179,6 +180,9 @@ export default function WordNativeDetailPage() {
                 leftSection={<IconArchive size={17} />}
               >
                 ZIP qilib yuklab olish
+              </Menu.Item>
+              <Menu.Item component="a" href={apiUrl(`/word-native/tests/${testId}/backup/`)} target="_blank" rel="noreferrer" leftSection={<IconRestore size={17} />}>
+                Tiklash faylini yuklab olish
               </Menu.Item>
             </Menu.Dropdown>
           </Menu>

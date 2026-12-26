@@ -11,6 +11,7 @@ from exams.api_views.answer_sheet import answer_sheet_create_api
 from exams.api_views.word_answer_key import word_native_answer_excel_upload_api, word_native_answer_key_api
 from exams.api_views.word_native_portable import (
     word_native_answer_source_upload_api,
+    word_native_backup_download_api,
     word_native_restore_combined_word_api,
     word_native_scan_answer_correction_api,
 )
@@ -20,6 +21,7 @@ urlpatterns = [
 
     path("word-native/tests/<int:test_id>/answer-key/", word_native_answer_key_api, name="api_word_native_answer_key"),
     path("word-native/tests/<int:test_id>/answer-key/excel/", word_native_answer_excel_upload_api, name="api_word_native_answer_excel_upload"),
+    path("word-native/tests/<int:test_id>/backup/", word_native_backup_download_api, name="api_word_native_backup"),
     path("word-native/restore-combined-word/", word_native_restore_combined_word_api, name="api_word_native_restore_combined_word"),
     path("word-native/tests/<int:test_id>/answer-key/source-word/", word_native_answer_source_upload_api, name="api_word_native_answer_source_upload"),
     path("word-native/scan-results/<int:result_id>/answers/<int:question_number>/", word_native_scan_answer_correction_api, name="api_word_native_scan_answer_correction"),

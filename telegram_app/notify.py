@@ -33,8 +33,9 @@ def _run(test_id, created):
 
 def send_test(test_id, created):
     from exams.models import WordNativeTest
+    from exams.services.test_backup import EXTENSION, build_backup
     from exams.services.word_answer_keys import test_key_ready
-    from exams.services.word_native_zip_builder import build_combined_questions_pdf_from_saved_variants
+    from exams.services.word_native_zip_builder import QuestionsTooLong, build_combined_questions_pdf_from_saved_variants
     from exams.web_views.word_native import build_answer_keys_excel
 
     test = WordNativeTest.objects.filter(pk=test_id).first()
@@ -45,30 +46,53 @@ def send_test(test_id, created):
     if not chats or not (created or ready):
         return
     name = re.sub(r'[\\/:*?"<>|\r\n]+', " ", test.title).strip()[:80] or "test"
-    documents = []
-    text = (f"“{test.title}” testi tayyor.\n{test.question_count} ta savol, {test.variant_count} ta variant."
-            if created else f"“{test.title}” testining javob kaliti saqlandi.")
+
+    def send(method, payload, document=None):
+        for chat in chats:
+            try:
+                bot_call(method, {"chat_id": chat, **payload}, *([document] if document else []))
+            except ValueError:
+                logger.warning("Test %s bitta chatga yuborilmadi (%s)", test_id, method)
+
+    def send_file(filename, content):
+        if len(content) > MAX_FILE:
+            send("sendMessage", {"text": f"{filename} Telegram uchun juda katta, uni ilovadan yuklab oling."})
+        else:
+            send("sendDocument", {}, (filename, content))
+
+    # Savollar PDF'i bir daqiqagacha tayyorlanadi, xabar esa darhol boradi.
     if created:
+        send("sendMessage", {"text": (
+            f"“{test.title}” testi tayyor.\n{test.question_count} ta savol, {test.variant_count} ta variant.\n"
+            "Fayllar hozir birin-ketin keladi: savollar"
+            + (", javob kaliti va tiklash fayli." if ready else " va tiklash fayli.\nJavob kaliti hali to‘liq emas. "
+               "Javoblarni ilovada saqlasangiz, kalitni ham yuboraman."))})
         try:
-            pdf = build_combined_questions_pdf_from_saved_variants(test)
-            pdf = pdf.getvalue() if hasattr(pdf, "getvalue") else bytes(pdf)
-            if len(pdf) <= MAX_FILE:
-                documents.append((f"{name} - savollar.pdf", pdf))
-            else:
-                text += "\nSavollar fayli Telegram uchun juda katta, uni ilovadan yuklab oling."
+            try:
+                pdf = build_combined_questions_pdf_from_saved_variants(test)
+            except QuestionsTooLong:
+                pdf = build_combined_questions_pdf_from_saved_variants(test, include_title=False)
+                send("sendMessage", {"text": "Bu testda savollar uzun, bitta variant ikki betga sig‘madi. "
+                                             "Savollar to‘liq, lekin titul varaqsiz keladi."})
+            send_file(f"{name} - savollar.pdf", pdf.getvalue() if hasattr(pdf, "getvalue") else bytes(pdf))
         except Exception:
             logger.exception("Test %s savollari PDF bo'lmadi", test_id)
-            text += "\nSavollar faylini tayyorlab bo‘lmadi, uni ilovadan yuklab oling."
-    if ready:
-        rows = [{"variant": v.variant_number, "question_number": int(number), "correct_answer": answer}
-                for v in test.variants.all() for number, answer in v.answer_key.items()]
-        documents.append((f"{name} - javob kaliti.xlsx", build_answer_keys_excel(test.title, rows).getvalue()))
+            send("sendMessage", {"text": "Savollar faylini tayyorlab bo‘lmadi, uni ilovadan yuklab oling."})
     else:
-        text += "\nJavob kaliti hali to‘liq emas. Javoblarni ilovada saqlasangiz, kalitni ham yuboraman."
-    for chat in chats:
+        send("sendMessage", {"text": f"“{test.title}” testining javob kaliti saqlandi. Kalit va yangi tiklash fayli:"})
+    if ready:
         try:
-            bot_call("sendMessage", {"chat_id": chat, "text": text})
-            for document in documents:
-                bot_call("sendDocument", {"chat_id": chat}, document)
-        except ValueError:
-            logger.warning("Test %s bitta chatga yuborilmadi", test_id)
+            rows = [{"variant": v.variant_number, "question_number": int(number), "correct_answer": answer}
+                    for v in test.variants.all() for number, answer in v.answer_key.items()]
+            send_file(f"{name} - javob kaliti.xlsx", build_answer_keys_excel(test.title, rows).getvalue())
+        except Exception:
+            logger.exception("Test %s kaliti bo'lmadi", test_id)
+            send("sendMessage", {"text": "Javob kaliti faylini tayyorlab bo‘lmadi, uni ilovadan yuklab oling."})
+    try:
+        send_file(f"{name} - tiklash fayli.{EXTENSION}", build_backup(test))
+        if created:
+            send("sendMessage", {"text": "Tiklash faylini saqlab qo‘ying yoki boshqa odamga yuboring. U “Testni tiklash” "
+                                         "tugmasi orqali shu testni xuddi shu variantlar va javoblar bilan ochadi."})
+    except Exception:
+        logger.exception("Test %s tiklash fayli bo'lmadi", test_id)
+        send("sendMessage", {"text": "Tiklash faylini tayyorlab bo‘lmadi."})
