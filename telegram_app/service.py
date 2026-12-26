@@ -8,10 +8,23 @@ import urllib.request
 import uuid
 
 
-def authenticated_user(raw):
-    token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+def is_allowed(user_id):
+    from .models import AllowedUser
     allowed = {v.strip() for v in os.getenv("TELEGRAM_ALLOWED_IDS", "").split(",") if v.strip()}
-    if not token or not raw or not allowed:
+    return str(user_id) in allowed or AllowedUser.objects.filter(user_id=user_id).exists()
+
+
+def authenticated_user(raw):
+    user_id = verified_user(raw)
+    if not is_allowed(user_id):
+        raise ValueError("Bu hisobga ruxsat berilmagan.")
+    return user_id
+
+
+def verified_user(raw):
+    """Telegram imzosini tekshiradi. Hisobga ruxsat borligini tekshirmaydi."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    if not token or not raw:
         raise ValueError("Telegram orqali ruxsat berilmagan.")
     pairs = urllib.parse.parse_qsl(raw, keep_blank_values=True, strict_parsing=True)
     fields = dict(pairs)
@@ -28,8 +41,8 @@ def authenticated_user(raw):
         raise ValueError("Mini ilovani qayta oching.")
     user = json.loads(fields.get("user", "{}"))
     user_id = int(user.get("id", 0))
-    if not user_id or str(user_id) not in allowed:
-        raise ValueError("Bu hisobga ruxsat berilmagan.")
+    if not user_id:
+        raise ValueError("Telegram ma’lumotlari noto‘g‘ri.")
     return user_id
 
 

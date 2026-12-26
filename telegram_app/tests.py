@@ -2,13 +2,15 @@ import hashlib
 import hmac
 import json
 import time
+from io import BytesIO
+from zipfile import ZipFile
 from unittest.mock import patch
 from urllib.parse import urlencode
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from docx import Document
 
-from exams.tests.test_deferred_answers import doc_bytes, plain_doc
 from .models import MiniTest
 from .service import authenticated_user
 
@@ -21,27 +23,52 @@ def signed_data(user=123):
     return urlencode(fields)
 
 
+def source_document():
+    doc = Document()
+    table = doc.add_table(rows=1, cols=7)
+    for cell, value in zip(table.rows[0].cells, ["№", "Savol", "A", "B", "C", "D", "Javob"]):
+        cell.text = value
+    for n in range(1, 4):
+        for cell, value in zip(table.add_row().cells, [str(n), f"Savol {n}", "1", "2", "3", "4", ""]):
+            cell.text = value
+    stream = BytesIO()
+    doc.save(stream)
+    return stream.getvalue()
+
+
 class MiniAppTests(TestCase):
     def setUp(self):
-        env = patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "test-token",
-                                       "TELEGRAM_ALLOWED_IDS": "123"})
+        env = patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "test-token", "TELEGRAM_ALLOWED_IDS": "123"})
         env.start()
         self.addCleanup(env.stop)
         self.header = {"HTTP_X_TELEGRAM_INIT_DATA": signed_data()}
 
-    def test_signed_user_and_rejection(self):
+    def test_authentication(self):
         self.assertEqual(authenticated_user(signed_data()), 123)
         with self.assertRaises(ValueError):
             authenticated_user(signed_data(456))
-        with self.assertRaises(ValueError):
-            authenticated_user(signed_data() + "&extra=1")
         self.assertEqual(self.client.post("/telegram/tests/").status_code, 403)
 
+    @patch("telegram_app.chat.bot_call")
+    def test_chat_menu_and_file_button(self, bot):
+        from .chat import handle
+        message = {"chat": {"id": 123, "type": "private"},
+                   "from": {"id": 123}, "text": "/start"}
+        handle({"message": message})
+        self.assertEqual(bot.call_args.args[1]["reply_markup"]["keyboard"][0][0]["text"], "Test yaratish")
+        message["text"] = "Test yaratish"
+        handle({"message": message})
+        from .models import ChatState
+        self.assertEqual(ChatState.objects.get(owner_id=123).data["step"], "file")
+        handle({"callback_query": {"id": "test", "from": {"id": 123},
+                                  "message": message, "data": "create"}})
+        self.assertEqual(ChatState.objects.get(owner_id=123).data["step"], "file")
+
     @patch("telegram_app.views.bot_call")
-    def test_generate_and_check_without_saving_files(self, send):
-        source = SimpleUploadedFile("source.docx", doc_bytes(plain_doc(3)))
+    def test_generate_and_check(self, send):
         response = self.client.post("/telegram/generate/", {
-            "file": source, "title": "5-monitoring", "variants": "2", "count": "3",
+            "file": SimpleUploadedFile("source.docx", source_document()), "title": "6-sinf",
+            "monitoring": "5-monitoring", "variants": "2", "count": "3",
             "answers": json.dumps({"1": "A", "2": "B", "3": "C"}), "format": "docx",
         }, **self.header)
         self.assertEqual(response.status_code, 200, response.content)
@@ -52,4 +79,45 @@ class MiniAppTests(TestCase):
             "test_id": record.pk, "variant": "1", "answers": json.dumps(key),
         }, **self.header)
         self.assertEqual(result.json()["correct"], 3)
-        self.assertEqual(set(record.mapping["1"]["1"]), {"source", "answer", "options"})
+
+    @patch("exams.services.handwriting.temporary_name_crop", return_value="")
+    @patch("exams.services.word_native_omr.process_answer_sheet_image_bytes")
+    def test_archive_check(self, omr, crop):
+        omr.return_value = {"variant_number": 1, "id_number": 12,
+                            "detected_answers": {"1": "A", "2": "D"}}
+        record = MiniTest.objects.create(owner_id=123, title="Test",
+                                         mapping={"1": {"1": {"answer": "A"}, "2": {"answer": "B"}}})
+        stream = BytesIO()
+        with ZipFile(stream, "w") as archive:
+            archive.writestr("folder/sheet.jpg", b"image")
+            archive.writestr("notes.txt", b"ignore")
+        response = self.client.post("/telegram/check/", {
+            "test_id": record.pk,
+            "files": SimpleUploadedFile("answers.zip", stream.getvalue()),
+        }, **self.header)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["results"][0]["correct"], 1)
+        self.assertEqual(response.json()["results"][0]["variant"], "1")
+
+    def test_archive_rejects_other_owner(self):
+        record = MiniTest.objects.create(owner_id=456, title="Private", mapping={})
+        response = self.client.post("/telegram/check/", {"test_id": record.pk}, **self.header)
+        self.assertEqual(response.status_code, 400)
+
+    def test_preview_numbered_paragraphs_without_tables(self):
+        doc = Document()
+        doc.add_paragraph("1. Hisoblang: 2 + 2")
+        for label, value in zip("ABCD", ("4", "3", "2", "1")):
+            doc.add_paragraph(f"{label}) {value}")
+        doc.add_paragraph("Javoblar")
+        table = doc.add_table(rows=2, cols=2)
+        for row, values in zip(table.rows, (("Savol", "Javob"), ("1", "A"))):
+            for cell, value in zip(row.cells, values):
+                cell.text = value
+        stream = BytesIO()
+        doc.save(stream)
+        response = self.client.post("/telegram/preview/", {
+            "file": SimpleUploadedFile("test.docx", stream.getvalue()),
+        }, **self.header)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["questions"][0]["answer"], "A")

@@ -25,6 +25,11 @@ class SiteBasicAuthMiddleware:
         if not self.username or not self.password:
             return self.get_response(request)
 
+        # Telegram Mini App: imzolangan cookie yoki qisqa muddatli fayl havolasi.
+        from telegram_app.miniapp import has_access
+        if has_access(request):
+            return self.get_response(request)
+
         header = request.META.get("HTTP_AUTHORIZATION", "")
         if header.startswith("Basic "):
             try:

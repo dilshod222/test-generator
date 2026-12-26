@@ -1,10 +1,12 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.http import FileResponse, Http404
+from django.http import Http404, HttpResponse
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
+
+from telegram_app.miniapp import add_bridge
 
 
 def frontend_index(request, *args, **kwargs):
@@ -12,7 +14,7 @@ def frontend_index(request, *args, **kwargs):
     index_file = settings.FRONTEND_DIST_DIR / "index.html"
     if not index_file.exists():
         raise Http404("Frontend build topilmadi.")
-    return FileResponse(open(index_file, "rb"), content_type="text/html")
+    return HttpResponse(add_bridge(request, index_file.read_bytes()), content_type="text/html")
 
 
 urlpatterns = [

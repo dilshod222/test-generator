@@ -9,13 +9,5 @@ class Migration(migrations.Migration):
         ('exams', '0014_remove_scan_name_preview'),
     ]
 
-    operations = [
-        migrations.CreateModel(
-            name='StoredProjectFile',
-            fields=[
-                ('name', models.CharField(max_length=500, primary_key=True, serialize=False)),
-                ('data', models.BinaryField()),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-            ],
-        ),
-    ]
+    # The shared migration branch creates this model.
+    operations = []
