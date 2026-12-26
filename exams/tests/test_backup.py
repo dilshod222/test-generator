@@ -95,3 +95,56 @@ class BackupTests(TestCase):
             self.assertEqual(response.status_code, 400)
         self.assertEqual(self.restore(b"PK salom").status_code, 400)
         self.assertEqual(WordNativeTest.objects.count(), 1)
+
+    def test_sheets_are_left_out_and_drawn_again(self):
+        from exams.services.test_backup import SHEET, _stored_sheet
+        from exams.tests import test_deferred_answers as fixtures
+        from exams.web_views.word_native import build_variant_docx
+        from exams.services.word_native_zip_builder import _docx_digest
+        questions = fixtures.parse_questions(BytesIO(fixtures.doc_bytes(fixtures.plain_doc(2))))
+        for variant in self.test.variants.all():
+            stream, _ = build_variant_docx("6-sinf", variant.variant_number, questions, True, True, True,
+                                           id_number=variant.student_id_number, student_full_name="Ali")
+            variant.docx_file.save("v.docx", ContentFile(stream.getvalue()))
+        data = self.download()
+        with zipfile.ZipFile(BytesIO(data)) as archive:
+            manifest = json.loads(archive.read(MANIFEST))
+        self.assertEqual([sum(d == SHEET for _, d in v["file"]["docx"]) for v in manifest["variants"]], [1, 1])
+        self.assertLess(len(data), 60_000)
+        self.client.force_login(self.b)
+        copy = WordNativeTest.objects.get(pk=self.restore(data).json()["id"])
+
+        def digests(test):
+            result = []
+            for variant in test.variants.all():
+                with variant.docx_file.open("rb") as source:
+                    content = source.read()
+                self.assertTrue(_stored_sheet(content))
+                result.append(_docx_digest(content))
+            return result
+        self.assertEqual(digests(copy), digests(self.test))
+
+    def test_old_sheet_design_stays_as_a_picture(self):
+        from unittest.mock import patch
+        with patch("exams.services.test_backup._sheets_can_be_redrawn", return_value=False):
+            data = self.download()
+        self.client.force_login(self.b)
+        self.assertEqual(self.restore(data).status_code, 201)
+
+    def test_first_version_files_still_open(self):
+        import hashlib
+        with zipfile.ZipFile(BytesIO(self.download())) as archive:
+            manifest, packed = json.loads(archive.read(MANIFEST)), archive.read("parts.bin")
+        output, start = BytesIO(), 0
+        with zipfile.ZipFile(output, "w") as target:
+            for digest, size in manifest.pop("parts"):
+                part = packed[start:start + size]
+                self.assertEqual(hashlib.sha256(part).hexdigest(), digest)
+                target.writestr("parts/" + digest, part)
+                start += size
+            target.writestr(MANIFEST, json.dumps({**manifest, "version": 1}))
+        self.client.force_login(self.b)
+        response = self.restore(output.getvalue())
+        self.assertEqual(response.status_code, 201, response.content)
+        copy = WordNativeTest.objects.get(pk=response.json()["id"])
+        self.assertEqual([text_of(v.docx_file) for v in copy.variants.all()], [["variant 1"], ["variant 18"]])

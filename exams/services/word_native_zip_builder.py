@@ -1345,7 +1345,7 @@ def _build_combined_questions_pdf(native_test, *, include_title=True):
         if not data:
             raise ValueError(f"{variant.variant_number}-variant Word fayli topilmadi.")
         # Vaqti emas, mazmuni: Telegramdan qaytarilgan fayl uchun tayyor PDF yaroqli qoladi.
-        fingerprint.update(hashlib.sha256(data).digest())
+        fingerprint.update(_docx_digest(data))
         variant_files.append((variant, data))
 
     cache_root = os.path.join(settings.MEDIA_ROOT, "word_native", "cache", "questions_pdf")
@@ -1386,7 +1386,7 @@ def _question_parts(native_test, variant_files, *, allow_long=False):
     for variant, docx_bytes in variant_files:
         # Word paketi qayta yozilganda ZIP vaqtlari o‘zgarishi mumkin.
         # Kesh kaliti saqlangan asl fayldan olinadi.
-        digest = hashlib.sha256(b"questions-source-fit-v2" + docx_bytes).hexdigest()
+        digest = hashlib.sha256(b"questions-source-fit-v3" + _docx_digest(docx_bytes)).hexdigest()
         number = variant.variant_number
         part_path = os.path.join(parts_root, digest + ".pdf")
         cached = _read_cache(part_path)
@@ -1510,6 +1510,16 @@ def _zip_export_lock(test_id):
     return threading.Lock()
 
 
+def _docx_digest(data):
+    """DOCX mazmunining belgisi: ichidagi fayllar bir xil bo'lsa, qayta yig'ilgan nusxada ham o'zgarmaydi."""
+    try:
+        with zipfile.ZipFile(BytesIO(data)) as document:
+            items = sorted((item.filename, item.CRC, item.file_size) for item in document.infolist() if not item.is_dir())
+    except zipfile.BadZipFile:
+        return hashlib.sha256(data).digest()
+    return hashlib.sha256(repr(items).encode("utf-8")).digest()
+
+
 def cached_native_zip_path(native_test):
     """ZIP faqat variantlar yoki ularning ma’lumotlari o‘zgarganda qayta yaratiladi."""
     fingerprint = hashlib.sha256(b"native-zip-v2")
@@ -1527,7 +1537,7 @@ def cached_native_zip_path(native_test):
         data = _read_docx_bytes_from_field(field)
         if not data:
             raise ValueError(f"{variant.variant_number}-variant Word fayli topilmadi.")
-        fingerprint.update(hashlib.sha256(data).digest())
+        fingerprint.update(_docx_digest(data))
     folder = os.path.join(settings.MEDIA_ROOT, "word_native", "cache", "zip")
     os.makedirs(folder, exist_ok=True)
     return os.path.join(folder, f"test_{native_test.pk}_{fingerprint.hexdigest()[:24]}.zip")
