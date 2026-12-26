@@ -68,7 +68,7 @@ function ContentBlock({ content, compact = false }) {
   const text = content?.text || "";
   const images = Array.isArray(content?.images) ? content.images : [];
 
-  const maxImageHeight = compact ? 54 : 240;
+  const maxImageHeight = compact ? 54 : 320;
 
   return (
     <Stack gap={compact ? 2 : 8}>
@@ -306,13 +306,7 @@ function QuestionNavigator({ questions, answers, currentIndex, onSelect }) {
       withBorder
       radius="xl"
       p="md"
-      pos="sticky"
-      top={16}
-      style={{
-        width: 280,
-        minWidth: 280,
-        maxWidth: 280,
-      }}
+      className="online-nav"
     >
       <Stack gap="md">
         <Box>
@@ -956,22 +950,8 @@ export default function WordNativeOnlinePage() {
           </Alert>
         ) : null}
 
-        <Box
-          style={{
-            display: "grid",
-            gridTemplateColumns: "280px minmax(0, 1fr)",
-            gap: 24,
-            alignItems: "flex-start",
-            width: "100%",
-          }}
-        >
-          <Box
-            style={{
-              width: 280,
-              minWidth: 280,
-              maxWidth: 280,
-            }}
-          >
+        <Box className="online-layout">
+          <Box className="online-layout__nav">
             <QuestionNavigator
               questions={questions}
               answers={answers}
