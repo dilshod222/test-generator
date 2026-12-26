@@ -155,7 +155,7 @@ class AccountTests(TestCase):
         self.assertEqual(list(WordNativeTest.objects.all()), [own])
         self.assertFalse(WordNativeMonitoring.objects.exists())
 
-    @override_settings(ACCOUNTS=False)
+    @override_settings(ACCOUNTS=False, ALLOWED_HOSTS=["*"])
     def test_local_mode_shows_only_owners_tests(self):
         self.make_owner(self.b)
         WordNativeTest.objects.create(title="Egasiniki", owner=self.b, original_file="b.docx")
