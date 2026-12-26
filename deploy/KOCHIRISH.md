@@ -30,7 +30,13 @@ o'quvchi ismlari kompyuterda qoladi. Kompyuterdan hech narsa o'chirilmaydi.
 
 `desktop-offline-test` shoxiga yuklangan (push) kodni server o'zi o'rnatadi: `yangilash.sh` har 2 daqiqada qaraydi, yangi
 kodni alohida yig'adi, testlardan va bazaning nusxasidan o'tkazadi. Xato bo'lsa eski versiya qoladi yoki qaytariladi.
-Natija egasiga Telegramda keladi, jurnal: `deploy/zaxira/yangilash.txt`, xato matni: `deploy/zaxira/yangilash_xato.txt`.
+Odatda 3-5 daqiqa ketadi, almashish paytida sayt bir necha soniya to'xtaydi. Bir marta rad etilgan kod qayta
+sinalmaydi, tuzatib yana yuklash kerak. Natija egasiga Telegramda keladi, jurnal: `deploy/zaxira/yangilash.txt`, xato matni: `deploy/zaxira/yangilash_xato.txt`.
+
+## Tayyor fayllar
+
+PDF va ZIP nusxalari `data/media/word_native/cache` da turadi, 3 GB dan oshsa eng uzoq ishlatilmagani o'chadi
+(`CACHE_LIMIT_MB`). Ular o'chsa, qayta tayyorlanadi, ma'lumot yo'qolmaydi.
 
 ## Orqaga qaytish
 
