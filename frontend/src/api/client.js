@@ -32,7 +32,21 @@ export const API_BASE_URL = getApiBaseUrl();
 export const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 120000,
+  xsrfCookieName: "csrftoken",
+  xsrfHeaderName: "X-CSRFToken",
 });
+
+// Kirish muddati tugagan bo'lsa — kirish sahifasiga.
+api.interceptors.response.use(undefined, (error) => {
+  if (error?.response?.status === 401) window.location.assign("/accounts/login/");
+  return Promise.reject(error);
+});
+
+const accounts = { baseURL: API_BASE_URL.replace(/\/api\/?$/, "/accounts") };
+
+export const getAccount = () => api.get("/me/", accounts).then(({ data }) => data);
+
+export const logout = () => api.post("/logout/", null, accounts);
 
 export function apiUrl(path) {
   if (!path) {
@@ -47,3 +61,8 @@ export function apiUrl(path) {
 
   return `${API_BASE_URL}${normalizedPath}`;
 }
+
+export const updateProfile = (form) =>
+  api.post("/profile/", new URLSearchParams(form), accounts).then(({ data }) => data);
+
+export const getUsers = () => api.get("/users/", accounts).then(({ data }) => data.users);

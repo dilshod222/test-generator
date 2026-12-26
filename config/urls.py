@@ -21,6 +21,7 @@ def frontend_index(request):
 
 urlpatterns = [
     path("telegram/", include("telegram_app.urls")),
+    path("accounts/", include("accounts.urls")),
     path(
         "",
         RedirectView.as_view(url="/dashboard/", permanent=False),
@@ -40,7 +41,7 @@ urlpatterns = [
 ]
 
 if settings.FRONTEND_DIST_DIR:
-    urlpatterns.insert(1, re_path(r"^(?!api/|admin/|django/|static/|media/|telegram/).*$", frontend_index))
+    urlpatterns.insert(1, re_path(r"^(?!api/|admin/|django/|static/|media/|telegram/|accounts/).*$", frontend_index))
 
 if settings.DEBUG and not settings.PRIVATE_MEDIA:
     urlpatterns += static(

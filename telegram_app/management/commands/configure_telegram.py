@@ -7,6 +7,9 @@ class Command(BaseCommand):
     help = "Telegram webhook manzilini sozlaydi."
 
     def handle(self, *args, **options):
+        if os.getenv("TELEGRAM_PRIMARY") != "1":
+            self.stdout.write("Bot boshqa serverda ishlaydi (TELEGRAM_PRIMARY=1 emas).")
+            return
         base = os.getenv("TELEGRAM_WEBAPP_URL") or (
             os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/") + "/telegram/app/"
         )

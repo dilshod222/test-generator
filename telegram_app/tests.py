@@ -41,6 +41,14 @@ class MiniAppTests(TestCase):
         env = patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "test-token", "TELEGRAM_ALLOWED_IDS": "123"})
         env.start()
         self.addCleanup(env.stop)
+        from django.contrib.auth import get_user_model
+        from .models import AllowedUser
+        AllowedUser.objects.create(user_id=123, account=get_user_model().objects.create_user("ali"))
+        # Telegram manzillari cheklovni yoqadi, keyingi testga o'tmasin.
+        from exams.scope import unchanged
+        guard = unchanged()
+        guard.__enter__()
+        self.addCleanup(guard.__exit__, None, None, None)
         self.header = {"HTTP_X_TELEGRAM_INIT_DATA": signed_data()}
 
     def test_authentication(self):
@@ -53,7 +61,7 @@ class MiniAppTests(TestCase):
     def test_chat_menu_and_file_button(self, bot):
         from .chat import handle
         message = {"chat": {"id": 123, "type": "private"},
-                   "from": {"id": 123}, "text": "/start"}
+                   "from": {"id": 123}, "text": "/menu"}
         handle({"message": message})
         self.assertEqual(bot.call_args.args[1]["reply_markup"]["keyboard"][0][0]["text"], "Test yaratish")
         message["text"] = "Test yaratish"

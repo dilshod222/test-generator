@@ -15,4 +15,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 COPY --from=frontend /app/frontend/dist /app/frontend/dist
 ENV FRONTEND_DIST_DIR=/app/frontend/dist
-CMD ["sh", "-c", "set -e; python manage.py migrate --noinput; python manage.py collectstatic --noinput; if [ -n \"$TELEGRAM_BOT_TOKEN\" ]; then python manage.py configure_telegram || echo 'Telegram sozlamalarini tekshiring'; fi; exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 180"]
+CMD ["sh", "-c", "set -e; python manage.py migrate --noinput; python manage.py ensure_owner; python manage.py collectstatic --noinput; if [ -n \"$TELEGRAM_BOT_TOKEN\" ]; then python manage.py configure_telegram || echo 'Telegram sozlamalarini tekshiring'; fi; exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 180"]

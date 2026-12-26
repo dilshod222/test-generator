@@ -9,6 +9,8 @@ import WordNativeAnswersPage from "./pages/WordNativeAnswersPage";
 import WordNativeCheckPage from "./pages/WordNativeCheckPage";
 import WordNativeOnlinePage from "./pages/WordNativeOnlinePage";
 import AnswerSheetCreatePage from "./pages/AnswerSheetCreatePage";
+import ProfilePage from "./pages/ProfilePage";
+import UsersPage from "./pages/UsersPage";
 
 export default function App() {
   return (
@@ -28,6 +30,9 @@ export default function App() {
 
         <Route path="/title-page/create" element={<AnswerSheetCreatePage />} />
         <Route path="/answer-sheet/create" element={<AnswerSheetCreatePage />} />
+
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/users" element={<UsersPage />} />
 
         <Route path="/word-native" element={<Navigate to="/dashboard" replace />} />
         <Route path="/word-native/new" element={<Navigate to="/dashboard/new" replace />} />

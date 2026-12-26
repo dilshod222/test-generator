@@ -1,14 +1,11 @@
 """Saytning o'zini Telegram ichida ochish.
 
-Telegram oynasi brauzerning login/parol so'rovini ko'rsatmaydi. Shuning uchun:
-1. /telegram/app/ Telegram imzosini (initData) tekshiradi;
-2. notanish hisobdan bir marta sayt login/paroli so'raladi va hisob eslab qolinadi;
-3. imzolangan cookie beriladi, SiteBasicAuthMiddleware uni qabul qiladi.
+/telegram/app/ Telegram imzosini (initData) tekshiradi. Telegram hisobi sayt hisobiga
+bog'langan bo'lsa, odam parolsiz kiradi. Bog'lanmagan bo'lsa kirish/ro'yxatdan o'tish
+sahifasi ochiladi va kirgan zahoti bog'lanadi.
 Fayllar tashqi brauzerda ochiladi, unda cookie yo'q: ularga qisqa muddatli havola beriladi.
 """
-import hmac
-import os
-
+from django.contrib.auth import get_user_model, login, logout
 from django.core import signing
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
@@ -17,41 +14,44 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import AllowedUser
-from .service import is_allowed, verified_user
+from .service import account_id, verified_user
 
-COOKIE = "tg_session"
-COOKIE_AGE = 12 * 60 * 60
 LINK_AGE = 5 * 60
 LINK_PARAM = "tgk="
 
 
-def session_user(request):
-    try:
-        return signing.loads(request.COOKIES.get(COOKIE, ""), salt="tg-session", max_age=COOKIE_AGE)
-    except signing.BadSignature:
+def link_user(request):
+    """Bitta fayl manziliga, faqat o'qish uchun berilgan havola egasi yoki None."""
+    if request.method not in ("GET", "HEAD") or not request.path_info.startswith("/api/"):
         return None
-
-
-def link_is_valid(request):
-    """Faqat bitta fayl manziliga, faqat o'qish uchun berilgan havola."""
-    if request.method not in ("GET", "HEAD"):
-        return False
     base, separator, token = request.get_full_path().rpartition(LINK_PARAM)
     if not separator:
-        return False
+        return None
     try:
-        return signing.loads(token, salt="tg-link", max_age=LINK_AGE) == base[:-1]
-    except signing.BadSignature:
-        return False
+        user, path = signing.loads(token, salt="tg-link", max_age=LINK_AGE)
+    except (signing.BadSignature, ValueError, TypeError):
+        return None
+    return user if path == base[:-1] else None
 
 
-def has_access(request):
-    return session_user(request) is not None or link_is_valid(request)
+def attach_pending(request, user, telegram_id):
+    if telegram_id:
+        AllowedUser.objects.update_or_create(user_id=telegram_id, defaults={"account": user})
+        request.session["tg"] = telegram_id
+    request.session.pop("tg_pending", None)
+
+
+def detach(request):
+    """Telegram ichida "Chiqish": bog'lanish uziladi, boshqa hisobga kirish mumkin bo'ladi."""
+    telegram_id = request.session.get("tg")
+    if telegram_id and request.user.is_authenticated:
+        AllowedUser.objects.filter(user_id=telegram_id, account=request.user).delete()
+    return telegram_id
 
 
 def add_bridge(request, html):
     """Telegram ichida ochilgan sahifaga tugma va fayl havolalari skriptini qo'shadi."""
-    if session_user(request) is None:
+    if not request.session.get("tg"):
         return html
     scripts = (b'<script src="https://telegram.org/js/telegram-web-app.js"></script>'
                b'<script src="/telegram/bridge.js"></script>')
@@ -73,33 +73,31 @@ def bridge(request):
 @require_POST
 def session(request):
     try:
-        user = verified_user(request.POST.get("init_data", ""))
+        telegram_id = verified_user(request.POST.get("init_data", ""))
     except (ValueError, TypeError, KeyError) as exc:
         return JsonResponse({"error": str(exc) or "Botni qayta oching."}, status=403)
-    if not is_allowed(user):
-        username, password = os.getenv("SITE_USERNAME", ""), os.getenv("SITE_PASSWORD", "")
-        given = request.POST.get("password", "")
-        if not given:
-            return JsonResponse({"login": True}, status=401)
-        ok = username and password and hmac.compare_digest(
-            f"{request.POST.get('username', '')}:{given}".encode(), f"{username}:{password}".encode())
-        if not ok:
-            return JsonResponse({"login": True, "error": "Login yoki parol noto‘g‘ri."}, status=401)
-        AllowedUser.objects.get_or_create(user_id=user)
-    response = JsonResponse({"ok": True})
-    response.set_cookie(COOKIE, signing.dumps(user, salt="tg-session"), max_age=COOKIE_AGE,
-                        httponly=True, secure=request.is_secure(), samesite="Lax")
-    return response
+    account = account_id(telegram_id)
+    # Bitta telefonda bir nechta Telegram hisobi bo'lishi mumkin: eski kirish qolmasin.
+    if request.user.is_authenticated and request.user.pk != account:
+        logout(request)
+    if account:
+        if not request.user.is_authenticated:
+            login(request, get_user_model().objects.get(pk=account),
+                  backend="django.contrib.auth.backends.ModelBackend")
+        request.session["tg"] = telegram_id
+        return JsonResponse({"url": "/dashboard"})
+    request.session["tg_pending"] = telegram_id
+    return JsonResponse({"url": "/accounts/login/"})
 
 
 @csrf_exempt
 @require_POST
 def link(request):
-    if session_user(request) is None:
+    if not request.user.is_authenticated:
         return JsonResponse({"error": "Botni qayta oching."}, status=403)
     path = request.POST.get("path", "")
     if not path.startswith("/api/") or LINK_PARAM in path:
         return JsonResponse({"error": "Manzil noto‘g‘ri."}, status=400)
     joiner = "&" if "?" in path else "?"
-    return HttpResponse(path + joiner + LINK_PARAM + signing.dumps(path, salt="tg-link"),
+    return HttpResponse(path + joiner + LINK_PARAM + signing.dumps([request.user.pk, path], salt="tg-link"),
                         content_type="text/plain")

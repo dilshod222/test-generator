@@ -8,16 +8,21 @@ import urllib.request
 import uuid
 
 
-def is_allowed(user_id):
+def account_id(telegram_id):
+    """Telegram hisobiga bog'langan faol sayt hisobi yoki None."""
     from .models import AllowedUser
-    allowed = {v.strip() for v in os.getenv("TELEGRAM_ALLOWED_IDS", "").split(",") if v.strip()}
-    return str(user_id) in allowed or AllowedUser.objects.filter(user_id=user_id).exists()
+    return AllowedUser.objects.filter(
+        user_id=telegram_id, account__is_active=True).values_list("account_id", flat=True).first()
 
 
 def authenticated_user(raw):
+    """Imzoni tekshiradi va so'rovni shu odamning testlari bilan cheklaydi."""
+    from exams.scope import activate
     user_id = verified_user(raw)
-    if not is_allowed(user_id):
+    account = account_id(user_id)
+    if not account:
         raise ValueError("Bu hisobga ruxsat berilmagan.")
+    activate(account)
     return user_id
 
 

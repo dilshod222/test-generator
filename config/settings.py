@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "exams",
     "api",
     "telegram_app",
+    "accounts",
 ]
 
 # =========================
@@ -65,6 +66,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -217,3 +219,10 @@ if not FRONTEND_DIST_DIR.is_dir():
     FRONTEND_DIST_DIR = None
 else:
     WHITENOISE_ROOT = FRONTEND_DIST_DIR
+
+# Har kimga alohida hisob. Lokal va desktop rejimda o'chirilgan: u yerda kirish so'ralmaydi.
+ACCOUNTS = "1" in (os.getenv("REQUIRE_ACCOUNTS"), os.getenv("REQUIRE_SITE_AUTH"))
+if ACCOUNTS:
+    SESSION_COOKIE_AGE = 30 * 24 * 60 * 60
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True

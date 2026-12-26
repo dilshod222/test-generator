@@ -1,21 +1,49 @@
+import os
+import time
+
 from django.core.management.base import BaseCommand, CommandError
 
+from telegram_app.chat import app_markup
+from telegram_app.models import AppButton
 from telegram_app.service import bot_call
 
 
 class Command(BaseCommand):
-    help = "Botdagi menyu tugmasini Mini App manziliga ulaydi: telegram_menu https://sayt"
+    help = "Botni sayt manziliga ulaydi (tugmalar va chat): telegram_menu https://sayt [--watch]"
 
     def add_arguments(self, parser):
         parser.add_argument("url")
+        parser.add_argument("--watch", action="store_true",
+                            help="Boshqa server chatni o'ziga olib qo'ysa, har daqiqada qaytaradi")
 
     def handle(self, *args, **options):
         url = options["url"].strip().rstrip("/")
-        if not url.startswith("https://"):
-            raise CommandError("HTTPS manzil kerak.")
+        self.secret = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+        if not url.startswith("https://") or not self.secret:
+            raise CommandError("HTTPS manzil va TELEGRAM_WEBHOOK_SECRET kerak.")
+        self.webhook, app = url + "/telegram/webhook/", url + "/telegram/app/"
+        if options["watch"]:
+            while True:
+                time.sleep(60)
+                try:
+                    if bot_call("getWebhookInfo").get("url") != self.webhook:
+                        self.set_webhook()
+                except ValueError as exc:
+                    self.stderr.write(str(exc))
         try:
             bot_call("setChatMenuButton", {"menu_button": {
-                "type": "web_app", "text": "Test Generator", "web_app": {"url": url + "/telegram/app/"}}})
+                "type": "web_app", "text": "Test Generator", "web_app": {"url": app}}})
+            self.set_webhook()
         except ValueError as exc:
             raise CommandError(str(exc)) from None
-        self.stdout.write("Botdagi tugma yangi manzilga ulandi.")
+        for button in AppButton.objects.all():
+            try:
+                bot_call("editMessageReplyMarkup", {"chat_id": button.chat_id, "message_id": button.message_id,
+                                                    "reply_markup": app_markup(app)})
+            except ValueError:
+                pass  # xabar o'chirilgan yoki tugma allaqachon shu manzilda
+        self.stdout.write("Bot yangi manzilga ulandi.")
+
+    def set_webhook(self):
+        bot_call("setWebhook", {"url": self.webhook, "secret_token": self.secret,
+                                "allowed_updates": ["message", "callback_query"]})

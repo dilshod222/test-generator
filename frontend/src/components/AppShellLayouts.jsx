@@ -5,9 +5,13 @@ import {
   IconChevronRight,
   IconDashboard,
   IconFileDescription,
+  IconLogout,
+  IconUser,
+  IconUsers,
 } from "@tabler/icons-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
+import { getAccount, logout } from "../api/client";
 import { BubbleRow, LogoMark, Wordmark } from "./ui/Bubbles";
 
 const navItems = [
@@ -48,6 +52,25 @@ export default function AppShellLayouts({ children }) {
     }
   }, [collapsed]);
 
+  // Hisoblar o'chirilgan lokal rejimda bu blok ko'rinmaydi.
+  const [account, setAccount] = useState(null);
+
+  useEffect(() => {
+    const load = () => getAccount().then(setAccount).catch(() => {});
+    load();
+    window.addEventListener("account-changed", load);
+    return () => window.removeEventListener("account-changed", load);
+  }, []);
+
+  async function handleLogout() {
+    try {
+      await logout();
+      window.location.assign("/accounts/login/");
+    } catch {
+      window.alert("Hisobdan chiqib bo‘lmadi. Internetni tekshirib, qayta urining.");
+    }
+  }
+
   return (
     <Box className="shell" data-collapsed={collapsed}>
       <aside className="sidebar">
@@ -87,6 +110,23 @@ export default function AppShellLayouts({ children }) {
             </Link>
           ))}
         </nav>
+
+        {account?.username ? (
+          <div className="account">
+            <Link to="/profile" className="account__name" title="Hisobim: login va parol">
+              <IconUser size={20} />
+              <span>{account.name}</span>
+            </Link>
+            {account.owner ? (
+              <Link to="/users" className="account__logout" aria-label="Foydalanuvchilar" title="Foydalanuvchilar">
+                <IconUsers size={20} />
+              </Link>
+            ) : null}
+            <button type="button" className="account__logout" onClick={handleLogout} aria-label="Hisobdan chiqish" title="Hisobdan chiqish">
+              <IconLogout size={20} />
+            </button>
+          </div>
+        ) : null}
 
         <div className="sidebar__foot">
           <BubbleRow className="bubble-cycle" size={28} />

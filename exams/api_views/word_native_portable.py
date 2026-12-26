@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 import re
 
-from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -14,6 +13,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from api.serializers import WordNativeScanResultSerializer, WordNativeTestSerializer
+from telegram_app.notify import notify_test
 from exams.models import WordNativeScanResult, WordNativeTest, WordNativeVariant
 from exams.services.monitoring import resolve_monitoring
 from exams.services.word_answer_keys import prepare_questions
@@ -138,25 +138,10 @@ def word_native_answer_source_upload_api(request, test_id):
 
             test.source_questions = source_catalog
             test.save(update_fields=["source_questions", "updated_at"])
+            notify_test(test, created=False)
             return Response(WordNativeTestSerializer(test, context={"request": request}).data)
     except Exception as error:
         return Response({"detail": str(error) or "Asl Word faylini test bilan moslab bo‘lmadi."}, status=status.HTTP_400_BAD_REQUEST)
-
-
-def _has_owner_field():
-    return any(field.name == "owner" for field in WordNativeTest._meta.fields)
-
-
-def _default_user():
-    User = get_user_model()
-    user, created = User.objects.get_or_create(
-        username="api_user",
-        defaults={"email": "api_user@example.com", "is_active": True},
-    )
-    if created:
-        user.set_unusable_password()
-        user.save(update_fields=["password"])
-    return user
 
 
 @api_view(["POST"])
@@ -208,8 +193,6 @@ def word_native_restore_combined_word_api(request):
                 raise ValueError(str(error))
             if monitoring is not None:
                 kwargs["monitoring"] = monitoring
-            if _has_owner_field():
-                kwargs["owner"] = request.user if request.user and request.user.is_authenticated else _default_user()
             native_test = WordNativeTest.objects.create(**kwargs)
 
             upload.seek(0)
@@ -255,6 +238,7 @@ def word_native_restore_combined_word_api(request):
 
             prepare_questions(native_test, list(catalog_questions.values()))
 
+        notify_test(native_test, created=True)
         return Response(WordNativeTestSerializer(native_test, context={"request": request}).data, status=status.HTTP_201_CREATED)
     except Exception as error:
         if native_test is not None:
