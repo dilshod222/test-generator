@@ -99,4 +99,16 @@ export const getUsers = () => api.get("/users/", accounts).then(({ data }) => da
 export const deleteServerUser = (user) =>
   api.post(`/server-users/${user.id}/delete/`, new URLSearchParams({ tests: user.tests }), accounts);
 
+// Localhostda: botda tuzilgan testlarni olib keladi. Ko‘p bo‘lsa, bo‘lib-bo‘lib.
+export async function syncServerTests() {
+  const total = { connected: true, added: 0, updated: 0, failed: 0 };
+  for (let step = 0; step < 100; step += 1) {
+    const { data } = await api.post("/server-sync/", null, { ...accounts, timeout: 0 });
+    if (!data.connected) return data;
+    ["added", "updated", "failed"].forEach((key) => { total[key] += data[key]; });
+    if (!data.remaining || !(data.added + data.updated)) break;
+  }
+  return total;
+}
+
 export const getServerUsers = () => api.get("/server-users/", accounts).then(({ data }) => data);

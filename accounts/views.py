@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 from django.forms import ValidationError
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect, ensure_csrf_cookie
@@ -244,3 +244,46 @@ def server_users(request, user_id=None):
     except OSError:
         return JsonResponse({"detail": "Serverga ulanib bo‘lmadi. Internetni tekshirib, keyinroq qayta urining."}, status=502)
     return JsonResponse({"detail": "Server so‘rovni qabul qilmadi."}, status=502)
+
+
+@never_cache
+@csrf_exempt
+@require_GET
+def remote_api_tests(request, test_id=None):
+    """Serverda: faqat egasining testlari. Boshqa odamning testi raqami bilan so'ralsa ham berilmaydi."""
+    from exams.models import WordNativeTest
+    from exams.scope import owned_by
+    from exams.services.test_backup import build_backup
+    from telegram_app.storage import ArchiveError, ensure
+    from . import sync
+    main = owner()
+    if not remote.key_is_valid(request) or not main:
+        return JsonResponse({"detail": "Topilmadi."}, status=404)
+    if test_id is None:
+        return JsonResponse({"tests": sync.describe(main)})
+    with owned_by(main.pk):
+        if not WordNativeTest.objects.filter(pk=test_id).exists():
+            return JsonResponse({"detail": "Topilmadi."}, status=404)
+        try:
+            ensure(test_id)
+            data = build_backup(WordNativeTest.objects.get(pk=test_id))
+        except (ArchiveError, OSError, ValueError):
+            return JsonResponse({"detail": "Test fayllari hozir tayyor emas."}, status=503)
+    return HttpResponse(data, content_type="application/octet-stream")
+
+
+@never_cache
+@csrf_protect
+@require_POST
+def server_sync(request):
+    """Kompyuterda: botda tuzilgan testlarni olib keladi."""
+    from . import sync
+    main = acting_owner(request)
+    if not main:
+        return JsonResponse({"detail": "Topilmadi."}, status=404)
+    if not remote.connection():
+        return JsonResponse({"connected": False})
+    try:
+        return JsonResponse({"connected": True, **sync.pull(main)})
+    except OSError:
+        return JsonResponse({"detail": "Serverga ulanib bo‘lmadi. Internetni tekshirib, keyinroq qayta urining."}, status=502)

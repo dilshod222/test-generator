@@ -1,7 +1,8 @@
 """Localhostdagi admin panel internetdagi serverning foydalanuvchilarini ko'rsatadi.
 
 Ikkala tomon bitta maxfiy kalitni biladi: serverda ADMIN_API_KEY (deploy/.env), kompyuterda SERVER_URL va
-SERVER_ADMIN_KEY (.env.server). Kalit faqat HTTPS orqali yuboriladi. Faqat ism, login, sanalar va sonlar uzatiladi.
+SERVER_ADMIN_KEY (.env.server). Kalit faqat HTTPS orqali yuboriladi. Foydalanuvchilardan faqat ism, login,
+sanalar va sonlar, testlardan esa faqat sayt egasining o'z testlari uzatiladi.
 """
 import hmac
 import json
@@ -41,14 +42,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # kalit boshqa manzilga o'tib ketmasin
 
 
-def call(path, data=None):
-    """Serverga so'rov. (status, javob) qaytaradi, server javob bermasa OSError."""
+def call(path, data=None, raw=False):
+    """Serverga so'rov. (status, javob) qaytaradi, server javob bermasa OSError. raw=True: fayl."""
     url, key = connection()
     request = urllib.request.Request(url + path, headers={"Authorization": f"Bearer {key}", "Accept": "application/json"},
                                      data=None if data is None else urllib.parse.urlencode(data).encode())
     try:
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=10) as response:
-            return response.status, json.load(response)
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=120 if raw else 10) as response:
+            return response.status, response.read() if raw else json.load(response)
     except urllib.error.HTTPError as error:
         try:
             return error.code, json.load(error)

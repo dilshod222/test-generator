@@ -12,6 +12,9 @@ urlpatterns = [
     path("users/<int:user_id>/delete/", views.delete_user),
     path("server-users/", views.server_users),
     path("server-users/<int:user_id>/delete/", views.server_users),
+    path("server-sync/", views.server_sync),
+    path("api/tests/", views.remote_api_tests),
+    path("api/tests/<int:test_id>/", views.remote_api_tests),
     path("api/users/", views.remote_api_users),
     path("api/users/<int:user_id>/delete/", views.remote_api_users),
 ]

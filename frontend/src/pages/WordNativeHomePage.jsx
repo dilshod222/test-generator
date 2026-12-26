@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Card, Group, Modal, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
-import { IconFolder, IconTrash, IconUpload } from "@tabler/icons-react";
+import { IconDownload, IconFolder, IconTrash, IconUpload } from "@tabler/icons-react";
 
+import { syncServerTests } from "../api/client";
 import {
   createMonitoring,
   deleteMonitoring,
@@ -36,6 +37,8 @@ export default function WordNativeHomePage() {
   const [monitoringToDelete, setMonitoringToDelete] = useState(null);
   const [deletingMonitoring, setDeletingMonitoring] = useState(false);
   const [importingBundle, setImportingBundle] = useState(false);
+  const [serverConnected, setServerConnected] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const bundleInputRef = useRef(null);
 
   async function loadTests() {
@@ -57,6 +60,38 @@ export default function WordNativeHomePage() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  // Localhostda sahifa ochilganda botda tuzilgan testlar o‘zi keladi, tugma bosilsa natija doim aytiladi.
+  async function syncFromServer(asked) {
+    setSyncing(true);
+    try {
+      const result = await syncServerTests();
+      setServerConnected(result.connected);
+      if (!result.connected) return;
+      const parts = [
+        result.added ? `${result.added} ta yangi test keldi` : "",
+        result.updated ? `${result.updated} ta test yangilandi` : "",
+        result.failed ? `${result.failed} ta test kelmadi, keyinroq qayta urining` : "",
+      ].filter(Boolean);
+      if (asked || parts.length) {
+        showToast({
+          type: result.failed ? "error" : "success",
+          title: "Botdagi testlar",
+          message: parts.length ? `${parts.join(". ")}.` : "Yangi test yo‘q, hammasi joyida.",
+        });
+      }
+      if (result.added || result.updated) {
+        const [testData, monitoringData] = await Promise.all([getNativeTests(), getMonitorings()]);
+        setTests(testData);
+        setMonitorings(monitoringData);
+      }
+    } catch (error) {
+      if (error?.response?.status === 502) setServerConnected(true);
+      if (asked) showToast({ type: "error", title: "Testlar olinmadi", message: error?.response?.data?.detail || error?.message });
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -163,6 +198,11 @@ export default function WordNativeHomePage() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (["localhost", "127.0.0.1"].includes(window.location.hostname)) Promise.resolve().then(() => syncFromServer(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (loading) {
     return <LoadingState />;
   }
@@ -200,6 +240,11 @@ export default function WordNativeHomePage() {
             <Button variant="white" color="dark" size="lg" radius="xl" loading={importingBundle} leftSection={<IconUpload size={20} />} onClick={() => bundleInputRef.current?.click()}>
               Testni tiklash
             </Button>
+            {serverConnected ? (
+              <Button variant="white" color="dark" size="lg" radius="xl" loading={syncing} leftSection={<IconDownload size={20} />} onClick={() => syncFromServer(true)}>
+                Botdagi testlarni olish
+              </Button>
+            ) : null}
           </Group>
         </div>
 
