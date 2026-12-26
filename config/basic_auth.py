@@ -33,6 +33,9 @@ class SiteBasicAuthMiddleware:
             except Exception:
                 username, password = "", ""
             if hmac.compare_digest(username, self.username) and hmac.compare_digest(password, self.password):
+                # Site credentials are already verified. DRF must not try to
+                # authenticate them again as a Django user.
+                request.META.pop("HTTP_AUTHORIZATION", None)
                 return self.get_response(request)
 
         response = HttpResponse("Kirish uchun login va parol kerak.", status=401)
