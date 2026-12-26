@@ -1,0 +1,9 @@
+from django.db import models
+
+
+class MiniTest(models.Model):
+    owner_id = models.BigIntegerField(db_index=True)
+    monitoring = models.CharField(max_length=100, default="")
+    title = models.CharField(max_length=160)
+    mapping = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)

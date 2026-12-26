@@ -63,7 +63,7 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:19000",
 ]
 
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = DEBUG
 # =========================
 # APPLICATIONS
 # =========================
@@ -80,7 +80,8 @@ INSTALLED_APPS = [
     "corsheaders",
 
     "exams",
-    "api"
+    "api",
+    "telegram_app",
 ]
 
 # =========================
@@ -216,7 +217,9 @@ DATA_UPLOAD_MAX_NUMBER_FILES = 500
 
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": ("exams.services.database_storage.DatabaseFileStorage"
+                    if os.getenv("DATABASE_FILE_STORAGE") == "1"
+                    else "django.core.files.storage.FileSystemStorage"),
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
@@ -281,3 +284,13 @@ if DESKTOP_RUNTIME_DIR:
 
     DATABASES["default"]["NAME"] = str(DESKTOP_DATA_DIR / "db.sqlite3")
     MEDIA_ROOT = str(DESKTOP_MEDIA_DIR)
+
+
+PRIVATE_MEDIA = os.getenv("PRIVATE_MEDIA") == "1"
+if os.getenv("REQUIRE_SITE_AUTH") == "1":
+    if not os.getenv("SITE_USERNAME") or not os.getenv("SITE_PASSWORD"):
+        raise RuntimeError("Sayt uchun SITE_USERNAME va SITE_PASSWORD kerak.")
+    if DEBUG or SECRET_KEY.startswith("django-insecure-"):
+        raise RuntimeError("Serverda DEBUG=False va maxfiy SECRET_KEY kerak.")
+
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")

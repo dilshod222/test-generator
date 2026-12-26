@@ -16,6 +16,7 @@ def frontend_index(request, *args, **kwargs):
 
 
 urlpatterns = [
+    path("telegram/", include("telegram_app.urls")),
     path("admin/", admin.site.urls),
 
     # REST API
@@ -28,7 +29,7 @@ urlpatterns = [
 if settings.FRONTEND_DIST_DIR:
     # Server rejimi: React build shu Django orqali beriladi (bitta domen, bitta port).
     urlpatterns += [
-        re_path(r"^(?!api/|admin/|django/|static/|media/).*$", frontend_index, name="frontend"),
+        re_path(r"^(?!api/|admin/|django/|static/|media/|telegram/).*$", frontend_index, name="frontend"),
     ]
 else:
     # Lokal rejim — eski xatti-harakat o'zgarmaydi.
@@ -42,12 +43,12 @@ else:
     ] + urlpatterns
 
 # Yuklangan fayllar (docx, rasm) — lokal rejimda va bitta serverli o'rnatishda.
-if settings.DEBUG:
+if settings.DEBUG and not settings.PRIVATE_MEDIA:
     urlpatterns += static(
         settings.MEDIA_URL,
         document_root=settings.MEDIA_ROOT,
     )
-elif settings.FRONTEND_DIST_DIR:
+elif settings.FRONTEND_DIST_DIR and not settings.PRIVATE_MEDIA:
     # static() DEBUG=False bo'lsa hech narsa qaytarmaydi — bitta foydalanuvchili
     # kichik server uchun media fayllarni Django o'zi beradi.
     urlpatterns.insert(

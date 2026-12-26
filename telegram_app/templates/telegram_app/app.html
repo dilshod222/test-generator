@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <title>Test Generator</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f1f3f8;color:#162441;font:16px system-ui,sans-serif}
+    main{max-width:650px;margin:auto;padding:18px}h1{font-size:25px;margin:0}h2{font-size:19px;margin:0 0 12px}
+    p{color:#53627a}section{background:white;border-radius:18px;padding:18px;margin:14px 0}
+    label{display:block;font-weight:600;margin:12px 0 5px}
+    input,select,button{font:inherit;width:100%;padding:11px;border:1px solid #cbd3e0;border-radius:10px;background:white;color:inherit}
+    button{background:#4556df;color:white;border:0;font-weight:650;cursor:pointer;margin-top:10px}
+    nav,.row{display:flex;gap:8px}nav button{background:#dfe4f0;color:#162441}nav button.active{background:#4556df;color:white}
+    .row>*{min-width:0;flex:1}.answers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+    .answers label{font-size:13px;margin:2px}.answers select{padding:7px}
+    #status{white-space:pre-wrap;overflow-wrap:anywhere;color:#273cb5}.muted{font-size:13px}
+    [hidden]{display:none!important}
+  </style>
+</head>
+<body><main>
+  <h1>Test Generator</h1><p>Monitoring testlarini yaratish va tekshirish</p>
+  <nav><button id="createTab" class="active">Test yaratish</button><button id="checkTab">Tekshirish</button></nav>
+  <section id="create">
+    <h2>Yangi test</h2>
+    <label>Monitoring nomi</label><input id="monitoring" maxlength="100" placeholder="5-monitoring" required>
+    <label>Sinf va guruh</label><input id="title" maxlength="160" placeholder="6-sinf 4-guruh">
+    <label>Original Word yoki PDF</label><input id="source" type="file" accept=".docx,.pdf">
+    <button id="preview">Savollarni o‘qish</button>
+    <div id="keyArea" hidden><p class="muted">Faylda javob bo‘lmasa, shu yerda kiriting.</p><div id="keys" class="answers"></div></div>
+    <div class="row"><div><label>Variantlar soni</label><input id="variants" type="number" min="1" max="10" value="1"></div>
+    <div><label>Savollar soni</label><input id="count" type="number" min="1" max="60" value="30"></div></div>
+    <label>Yuborish formati</label><select id="format"><option value="docx">Word</option><option value="pdf">PDF</option></select>
+    <button id="generate">Random qilish va botga yuborish</button>
+    <p class="muted">Original va yaratilgan fayllar serverda doimiy saqlanmaydi. Faqat savollar mosligi va javob kaliti saqlanadi.</p>
+  </section>
+  <section id="check" hidden>
+    <h2>Javoblarni tekshirish</h2><button id="refresh">Testlarni ko‘rsatish</button>
+    <label>Test</label><select id="testList"></select>
+    <label>Variant raqami</label><input id="variant" type="number" min="1" placeholder="Rasmda bo‘lsa bo‘sh qoldiring">
+    <label>Javob varaqasi rasmi</label><input id="scan" type="file" accept="image/*">
+    <label>Yoki qo‘lda javoblar</label><input id="manual" placeholder="1-A, 2-B, 3-C">
+    <button id="runCheck">Tekshirish</button>
+  </section>
+  <section><h2>Natija</h2><div id="status">Tayyor.</div></section>
+</main>
+<script>
+const tg=window.Telegram?.WebApp;
+tg?.ready();tg?.expand();
+const el=id=>document.getElementById(id);
+const status=msg=>el("status").textContent=msg;
+function tab(check){el("create").hidden=check;el("check").hidden=!check;
+  el("createTab").classList.toggle("active",!check);el("checkTab").classList.toggle("active",check);}
+el("createTab").onclick=()=>tab(false);el("checkTab").onclick=()=>tab(true);
+async function post(route,form){
+  if(!tg?.initData)throw Error("Ilovani Telegram bot orqali oching.");
+  const res=await fetch("/telegram/"+route+"/",{method:"POST",headers:{"X-Telegram-Init-Data":tg.initData},body:form});
+  const data=await res.json();if(!res.ok)throw Error(data.error||"Xatolik yuz berdi.");return data;
+}
+async function run(button,fn){button.disabled=true;status("Bajarilmoqda…");
+  try{await fn()}catch(e){status(e.message)}finally{button.disabled=false}}
+function sourceForm(){const f=new FormData();if(!el("source").files[0])throw Error("Fayl tanlang.");
+  f.append("file",el("source").files[0]);return f;}
+el("source").onchange=()=>{el("keys").replaceChildren();el("keyArea").hidden=true;};
+el("preview").onclick=()=>run(el("preview"),async()=>{
+  const data=await post("preview",sourceForm());el("keys").replaceChildren();
+  for(const q of data.questions){const label=document.createElement("label");label.textContent=q.number+"-savol";
+    const select=document.createElement("select");select.dataset.number=q.number;
+    for(const a of ["","A","B","C","D"]){const opt=document.createElement("option");opt.value=a;opt.textContent=a||"—";select.append(opt)}
+    select.value=q.answer||"";label.append(select);el("keys").append(label);}
+  el("keyArea").hidden=false;el("count").value=Math.min(60,data.questions.length);
+  status(data.questions.length+" ta savol topildi.");
+});
+el("generate").onclick=()=>run(el("generate"),async()=>{
+  const f=sourceForm(),answers={};el("keys").querySelectorAll("select").forEach(s=>{if(s.value)answers[s.dataset.number]=s.value});
+  if(!el("monitoring").value.trim())throw Error("Monitoring nomini kiriting.");
+  for(const id of ["monitoring","title","variants","count","format"])f.append(id,el(id).value);
+  f.append("answers",JSON.stringify(answers));const r=await post("generate",f);
+  status("Test #"+r.id+" yaratildi. "+r.sent+" ta variant botga yuborildi.");
+});
+el("refresh").onclick=()=>run(el("refresh"),async()=>{
+  const r=await post("tests",new FormData());el("testList").replaceChildren();
+  for(const t of r.tests){const o=document.createElement("option");o.value=t.id;o.textContent=[t.monitoring,t.title,"#"+t.id].filter(Boolean).join(" · ");el("testList").append(o)}
+  status(r.tests.length+" ta test topildi.");
+});
+el("runCheck").onclick=()=>run(el("runCheck"),async()=>{
+  const f=new FormData();f.append("test_id",el("testList").value);f.append("variant",el("variant").value);
+  if(el("scan").files[0])f.append("image",el("scan").files[0]);
+  const answers={};for(const pair of el("manual").value.split(",")){const m=pair.trim().match(/^(\d+)\s*[-:. ]\s*([ABCD])$/i);if(m)answers[m[1]]=m[2].toUpperCase()}
+  f.append("answers",JSON.stringify(answers));const r=await post("check",f);
+  status(r.correct+"/"+r.total+" · "+(100*r.correct/r.total).toFixed(1)+"%\n"+r.details.map(d=>d.number+"-"+d.given+(d.ok?" ✓":" ✗")).join("  "));
+});
+</script>
+</body></html>

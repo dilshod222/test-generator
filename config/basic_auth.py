@@ -20,6 +20,8 @@ class SiteBasicAuthMiddleware:
         self.password = os.getenv("SITE_PASSWORD", "")
 
     def __call__(self, request):
+        if request.path.startswith("/telegram/"):
+            return self.get_response(request)
         if not self.username or not self.password:
             return self.get_response(request)
 

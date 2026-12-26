@@ -1,0 +1,61 @@
+import hashlib
+import hmac
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+import uuid
+
+
+def authenticated_user(raw):
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    allowed = {v.strip() for v in os.getenv("TELEGRAM_ALLOWED_IDS", "").split(",") if v.strip()}
+    if not token or not raw or not allowed:
+        raise ValueError("Telegram orqali ruxsat berilmagan.")
+    pairs = urllib.parse.parse_qsl(raw, keep_blank_values=True, strict_parsing=True)
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Telegram ma’lumotlari noto‘g‘ri.")
+    received = fields.pop("hash", "")
+    check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, received):
+        raise ValueError("Telegram imzosi tasdiqlanmadi.")
+    age = time.time() - int(fields.get("auth_date", "0"))
+    if age < -30 or age > 3600:
+        raise ValueError("Mini ilovani qayta oching.")
+    user = json.loads(fields.get("user", "{}"))
+    user_id = int(user.get("id", 0))
+    if not user_id or str(user_id) not in allowed:
+        raise ValueError("Bu hisobga ruxsat berilmagan.")
+    return user_id
+
+
+def bot_call(method, payload=None, document=None):
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    if not token:
+        raise ValueError("Telegram bot tokeni sozlanmagan.")
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    payload = payload or {}
+    if document:
+        filename, content = document
+        boundary = uuid.uuid4().hex
+        parts = []
+        for key, value in payload.items():
+            parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n".encode())
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n".encode())
+        parts.extend([content, f"\r\n--{boundary}--\r\n".encode()])
+        request = urllib.request.Request(url, b"".join(parts), {"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    else:
+        request = urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            result = json.load(response)
+    except Exception:
+        # Telegram manzilida token bor. Xatoga URLni qo‘shmaymiz.
+        raise ValueError("Telegramga ulanish amalga oshmadi.") from None
+    if not result.get("ok"):
+        raise ValueError("Telegram so‘rovni qabul qilmadi.")
+    return result.get("result")
