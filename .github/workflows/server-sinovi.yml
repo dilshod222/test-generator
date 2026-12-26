@@ -1,4 +1,4 @@
-# Serverga qo'yishdan oldin: dastur Arm Linuxda Wordsiz ishlashini tekshiradi. Haqiqiy testlar ishlatilmaydi.
+# Serverga qo'yishdan oldin: dastur Linuxda (Arm va Intel) Wordsiz ishlashini tekshiradi. Haqiqiy testlar ishlatilmaydi.
 name: Server sinovi
 on:
   push:
@@ -6,8 +6,14 @@ on:
 permissions:
   contents: write
 jobs:
-  arm:
-    runs-on: ubuntu-24.04-arm
+  sinov:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {tizim: ubuntu-24.04-arm, natija: server-sinovi-natija}
+          - {tizim: ubuntu-24.04, natija: server-sinovi-natija-amd64}
+    runs-on: ${{ matrix.tizim }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +60,18 @@ jobs:
             sudo sqlite3 data/data/db.sqlite3 'select count(*) from exams_wordnativevariant'; sudo find data/media -type f | wc -l
             sudo ./zaxira.sh; sudo find zaxira -maxdepth 2
             (cd ..; python3 deploy/kochirish.py qaytish "$USER@localhost"; ls tools); sudo docker compose up -d --wait 2>&1 | tail -2
+            : "--- serverdan serverga: ikkinchi 'server' boshqa papka va portda"
+            cd ..; git worktree add -q --detach /tmp/yangi; sudo mv /tmp/yangi /opt/yangi; mkdir -p /opt/yangi/deploy/data/{data,media}
+            { cat deploy/.env; echo; echo COMPOSE_PROJECT_NAME=yangi; } > /opt/yangi/deploy/.env
+            printf 'services:\n  https:\n    ports: !override ["8080:80", "8443:443"]\n' > /opt/yangi/deploy/docker-compose.override.yml
+            python3 deploy/kochirish.py nusxa "$USER@localhost" "$USER@localhost:/opt/yangi/deploy"
+            python3 deploy/kochirish.py yakun "$USER@localhost" "$USER@localhost:/opt/yangi/deploy"; cd deploy
+            curl -sk -o /dev/null -w 'yangi server %{http_code}\n' https://localhost:8443/accounts/login/
+            sudo sqlite3 /opt/yangi/deploy/data/data/db.sqlite3 "select 'yangi serverda variantlar', count(*) from exams_wordnativevariant"
+            sudo docker compose ps --services --status running | sed 's/^/eski serverda yoniq: /'
+            (cd ..; python3 deploy/kochirish.py qaytish "$USER@localhost" "$USER@localhost:/opt/yangi/deploy")
+            curl -sk -o /dev/null -w "eskisiga qaytgach %{http_code}\n" https://localhost/accounts/login/
+            sudo docker compose --profile bot stop bot
             sudo systemctl restart docker; sleep 45
             curl -sk -o /dev/null -w 'docker qayta yongandan keyin %{http_code}\n' https://localhost/accounts/login/
             sudo docker compose ps; sudo docker stats --no-stream
@@ -62,6 +80,6 @@ jobs:
       - name: Natijani saqlash
         if: always()
         run: |
-          cd natija && git init -q -b server-sinovi-natija && git add -A
+          cd natija && git init -q -b ${{ matrix.natija }} && git add -A
           git -c user.name=sinov -c user.email=sinov@users.noreply.github.com commit -qm natija
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" server-sinovi-natija
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ${{ matrix.natija }}
