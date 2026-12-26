@@ -4,9 +4,11 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.http import Http404
 from django.core.files.storage import default_storage
+
+from telegram_app.miniapp import add_bridge
 
 def private_media(request, name):
     if not default_storage.exists(name):
@@ -14,7 +16,8 @@ def private_media(request, name):
     return FileResponse(default_storage.open(name, "rb"))
 
 def frontend_index(request):
-    return FileResponse(open(settings.FRONTEND_DIST_DIR / "index.html", "rb"), content_type="text/html")
+    html = (settings.FRONTEND_DIST_DIR / "index.html").read_bytes()
+    return HttpResponse(add_bridge(request, html), content_type="text/html")
 
 urlpatterns = [
     path("telegram/", include("telegram_app.urls")),

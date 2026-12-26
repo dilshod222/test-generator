@@ -1,8 +1,11 @@
 from django.urls import path
-from . import views
+from . import miniapp, views
 
 urlpatterns = [
-    path("app/", views.app),
+    path("app/", miniapp.app),
+    path("bridge.js", miniapp.bridge),
+    path("session/", miniapp.session),
+    path("link/", miniapp.link),
     path("webhook/", views.webhook),
     path("preview/", views.preview),
     path("generate/", views.generate),

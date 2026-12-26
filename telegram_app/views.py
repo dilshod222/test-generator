@@ -6,9 +6,8 @@ from io import BytesIO
 from pathlib import Path
 
 from django.http import JsonResponse
-from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_POST
 
 from .models import MiniTest
 from .service import authenticated_user, bot_call
@@ -60,11 +59,6 @@ def error(message, status=400):
 def user_id(request):
     return authenticated_user(request.POST.get("init_data", "") or
                               request.headers.get("X-Telegram-Init-Data", ""))
-
-
-@require_GET
-def app(request):
-    return render(request, "telegram_app/app.html")
 
 
 @csrf_exempt

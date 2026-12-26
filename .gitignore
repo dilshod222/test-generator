@@ -7,3 +7,21 @@ __pycache__/
 media/
 staticfiles/
 .env
+# Internet server (Cloudflare) — maxfiy va vaqtinchalik fayllar
+.env.server
+tools/
+frontend/dist_web/
+
+# Mahalliy yig‘ilmalar va maxfiy fayllar
+/build/
+/dist/
+/frontend/dist/
+/frontend/.env*
+!/.env.example
+*.sqlite3
+*.sqlite3-*
+*.rar
+*.zip
+*.log
+__pycache__/
+*.py[cod]
