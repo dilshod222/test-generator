@@ -1,6 +1,6 @@
 """Yangi bo'sh serverni boshlash: barcha hisoblar va faqat bitta monitoring testlari.
 
-    python manage.py start_data export FAYL --monitoring 6    # kompyuterda, bazani o'zgartirmaydi
+    python manage.py start_data export FAYL --monitoring 6 [--without 282]    # kompyuterda, bazani o'zgartirmaydi
     python manage.py start_data import FAYL                   # bo'sh serverda
 
 Parollar faqat hash ko'rinishida o'tadi. Tekshirilgan varaqlar, natijalar va o'quvchi ismlari olinmaydi.
@@ -32,17 +32,18 @@ class Command(BaseCommand):
         parser.add_argument("step", choices=("export", "import"))
         parser.add_argument("file")
         parser.add_argument("--monitoring", type=int)
+        parser.add_argument("--without", type=int, nargs="*", default=[], help="monitoringdan olinmaydigan testlar raqami")
 
-    def handle(self, *args, step, file, monitoring, **options):
+    def handle(self, *args, step, file, monitoring, without, **options):
         with owned_by_everyone():
-            self.export(file, monitoring) if step == "export" else self.load(file)
+            self.export(file, monitoring, without) if step == "export" else self.load(file)
 
-    def export(self, file, monitoring_id):
+    def export(self, file, monitoring_id, without):
         from telegram_app.storage import ensure
         monitoring = WordNativeMonitoring.objects.filter(pk=monitoring_id).first()
         if not monitoring:
             raise CommandError("--monitoring raqami kerak.")
-        tests = list(monitoring.tests.order_by("created_at"))
+        tests = list(monitoring.tests.exclude(pk__in=without).order_by("created_at"))
         if any(test.owner_id != monitoring.owner_id for test in tests):
             raise CommandError("Monitoringda boshqa odamning testi bor.")
         people = [{**{field: getattr(user, field) for field in USER_FIELDS},
