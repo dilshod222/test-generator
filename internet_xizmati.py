@@ -146,6 +146,9 @@ def tunnel_lost():
 
 def main():
     TOOLS.mkdir(exist_ok=True)
+    if (TOOLS / "bot_serverda.txt").exists():
+        sys.exit("Bot doimiy serverga ko'chgan, bu yerda yoqilsa ikkalasi to'qnashadi. "
+                 "Orqaga qaytarish uchun: python deploy/kochirish.py qaytish")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d.%m %H:%M:%S", handlers=[
         logging.StreamHandler(), RotatingFileHandler(TOOLS / "xizmat.log", maxBytes=500_000, backupCount=1,
                                                      encoding="utf-8")])
