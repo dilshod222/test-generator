@@ -1,6 +1,7 @@
 # Serverdagi oxirgi zaxirani shu kompyuterga ko'chiradi. Bu yerda ham oxirgi 7 nusxa qoladi.
-param([Parameter(Mandatory)][string]$Server, [string]$Kalit = "$HOME\.ssh\test_generator", [string]$Papka = "$PSScriptRoot\..\server_zaxira")
+param([Parameter(Mandatory)][string]$Server, [string]$Kalit = "$HOME\.ssh\test_generator", [string]$Papka)
 $ErrorActionPreference = 'Stop'
+if (-not $Papka) { $Papka = Join-Path (Split-Path $PSScriptRoot) 'server_zaxira' }
 $ssh = '-i', $Kalit, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20'
 $kun = (& ssh @ssh $Server "sudo ls /opt/test-generator/deploy/zaxira | grep '^20' | tail -1").Trim()
 if (-not $kun) { throw 'Serverda zaxira topilmadi' }
