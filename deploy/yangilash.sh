@@ -36,7 +36,7 @@ main() {
   sinov -e TEST_GENERATOR_RUNTIME_DIR=/tmp test-generator:yangi python manage.py makemigrations --check --dry-run || refuse "baza o'zgarishi uchun migratsiya fayli yo'q"
   sinov -e TEST_GENERATOR_RUNTIME_DIR=/tmp -e DEBUG=True test-generator:yangi timeout 1200 python manage.py test accounts exams.tests telegram_app ||
     refuse "avtomatik testlar o'tmadi"
-  sinov -v "$ISH/baza:/data" -e REQUIRE_ACCOUNTS=1 -e ALLOWED_HOSTS=localhost test-generator:yangi sh -c 'python manage.py migrate --noinput &&
+  sinov -v "$ISH/baza:/data" -e SITE_USERNAME="$(value SITE_USERNAME)" -e REQUIRE_ACCOUNTS=1 -e ALLOWED_HOSTS=localhost test-generator:yangi sh -c 'python manage.py migrate --noinput &&
     python manage.py ensure_owner && python manage.py shell -c "
 from django.test import Client
 r = Client(HTTP_HOST=\"localhost\", HTTP_X_FORWARDED_PROTO=\"https\").get(\"/accounts/login/\")
