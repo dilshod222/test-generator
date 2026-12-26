@@ -29,6 +29,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from exams.services.office_queue import one_at_a_time
 from exams.services.word_native_pdf_export import (
     questions_only_docx,
     remove_standalone_page_breaks,
@@ -972,14 +973,15 @@ def _convert_docx_paths_with_libreoffice(docx_paths, output_dir):
     ]
 
     try:
-        result = subprocess.run(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=max(300, 20 * len(docx_paths)),
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            check=False,
-        )
+        with one_at_a_time():
+            result = subprocess.run(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=max(300, 20 * len(docx_paths)),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=False,
+            )
     except Exception as exc:
         return False, str(exc)
 
