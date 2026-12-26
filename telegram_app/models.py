@@ -36,3 +36,11 @@ class TestFile(models.Model):
     signature = models.CharField(max_length=64)
     local = models.BooleanField(default=True)
     used_at = models.DateTimeField()
+
+
+class PendingTest(models.Model):
+    """Botga hali yuborilmagan test. Server o'chib qolsa yoki test localhostda tuzilsa, bot kuzatuvchisi yuboradi."""
+    test = models.OneToOneField("exams.WordNativeTest", on_delete=models.CASCADE, primary_key=True, related_name="+")
+    created = models.BooleanField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    taken_at = models.DateTimeField(null=True)

@@ -3,29 +3,56 @@ import logging
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 from django.db import close_old_connections, transaction
+from django.db.models import F, Q
+from django.utils import timezone
 
-from .models import AllowedUser
+from .models import AllowedUser, PendingTest
 from .service import bot_call
 from .storage import ensure, remember, signature
 
 logger = logging.getLogger(__name__)
+RETRY_AFTER, MAX_ATTEMPTS = timedelta(minutes=5), 5
 MAX_FILE = 49 * 1024 * 1024  # Telegram botlar uchun chegara: 50 MB
 _worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="telegram-notify")
 
 
 def notify_test(test, created):
-    """created=True: savollar va kalit; False: javoblar keyin saqlanganda faqat kalit."""
-    if os.getenv("TELEGRAM_BOT_TOKEN") and test.owner_id:
+    """created=True: savollar, kalit va tiklash fayli; False: javoblar keyin saqlanganda kalit va tiklash fayli."""
+    if not AllowedUser.objects.filter(account_id=test.owner_id, account__isnull=False).exists():
+        return
+    # Navbat bazada turadi: server qayta ishga tushsa ham fayllar yo'qolmaydi.
+    here = bool(os.getenv("TELEGRAM_BOT_TOKEN"))
+    pending = PendingTest.objects.filter(test=test).first()
+    PendingTest.objects.update_or_create(test=test, defaults={
+        "created": created or bool(pending and pending.created), "attempts": 0,
+        "taken_at": timezone.now() if here else None})
+    if here:
         test_id = test.pk
-        transaction.on_commit(lambda: _worker.submit(_run, test_id, created))
+        transaction.on_commit(lambda: _worker.submit(_run, test_id))
 
 
-def _run(test_id, created):
+def send_pending():
+    """Yuborilmay qolgan testlar. Bot kuzatuvchisi har bir necha soniyada chaqiradi."""
+    waiting = Q(taken_at=None) | Q(taken_at__lt=timezone.now() - RETRY_AFTER)
+    PendingTest.objects.filter(waiting, attempts__gte=MAX_ATTEMPTS).delete()
+    for test_id in list(PendingTest.objects.filter(waiting).values_list("pk", flat=True)):
+        if PendingTest.objects.filter(waiting, pk=test_id).update(taken_at=timezone.now()):
+            _run(test_id)
+
+
+def _run(test_id):
     close_old_connections()
     try:
-        send_test(test_id, created)
+        pending = PendingTest.objects.filter(pk=test_id).first()
+        if not pending:
+            return
+        PendingTest.objects.filter(pk=test_id).update(attempts=F("attempts") + 1)
+        if send_test(test_id, pending.created) is not False:
+            # Shu orada yangi o'zgarish navbatga qo'yilgan bo'lsa, u qoladi.
+            PendingTest.objects.filter(pk=test_id, taken_at=pending.taken_at).delete()
     except Exception:
         logger.exception("Test %s botga yuborilmadi", test_id)
     finally:
@@ -53,7 +80,7 @@ def send_test(test_id, created):
         for chat in chats:
             try:
                 result = bot_call(method, {"chat_id": chat, **payload}, *([document] if document else []))
-                delivered = delivered or result
+                delivered = result if delivered is None else delivered
             except ValueError:
                 logger.warning("Test %s bitta chatga yuborilmadi (%s)", test_id, method)
         return delivered
@@ -66,11 +93,12 @@ def send_test(test_id, created):
 
     # Savollar PDF'i bir daqiqagacha tayyorlanadi, xabar esa darhol boradi.
     if created:
-        send("sendMessage", {"text": (
+        if send("sendMessage", {"text": (
             f"“{test.title}” testi tayyor.\n{test.question_count} ta savol, {test.variant_count} ta variant.\n"
             "Fayllar hozir birin-ketin keladi: savollar"
             + (", javob kaliti va tiklash fayli." if ready else " va tiklash fayli.\nJavob kaliti hali to‘liq emas. "
-               "Javoblarni ilovada saqlasangiz, kalitni ham yuboraman."))})
+               "Javoblarni ilovada saqlasangiz, kalitni ham yuboraman."))}) is None:
+            return False  # Telegramga ulanib bo'lmadi, keyinroq qayta uriniladi
         try:
             try:
                 pdf = build_combined_questions_pdf_from_saved_variants(test)
