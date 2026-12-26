@@ -33,7 +33,7 @@ main() {
 
   sqlite3 data/data/db.sqlite3 ".timeout 60000" ".backup '$ISH/baza/data/db.sqlite3'" || exit 1
   sinov() { docker run --rm --network none --cpus 1 --memory 4g -e SECRET_KEY="$(openssl rand -hex 30)" -e DEBUG=False "$@" >> "$JURNAL" 2>&1; }
-  sinov test-generator:yangi python manage.py makemigrations --check --dry-run || refuse "baza o'zgarishi uchun migratsiya fayli yo'q"
+  sinov -e TEST_GENERATOR_RUNTIME_DIR=/tmp test-generator:yangi python manage.py makemigrations --check --dry-run || refuse "baza o'zgarishi uchun migratsiya fayli yo'q"
   sinov -e TEST_GENERATOR_RUNTIME_DIR=/tmp -e DEBUG=True test-generator:yangi timeout 1200 python manage.py test accounts exams.tests telegram_app ||
     refuse "avtomatik testlar o'tmadi"
   sinov -v "$ISH/baza:/data" -e REQUIRE_ACCOUNTS=1 -e ALLOWED_HOSTS=localhost test-generator:yangi sh -c 'python manage.py migrate --noinput &&

@@ -1,4 +1,5 @@
 import os
+import time
 from unittest.mock import patch
 
 from exams.models import WordNativeTest
@@ -78,16 +79,24 @@ class StorageTests(Base):
             self.assertFalse(release(self.test.pk))
         self.assertEqual(self.files(), [True] * 3)
 
-    def test_cache_cleanup_touches_only_this_test(self):
+    def test_cache_keeps_ready_files_and_drops_deleted_or_oldest(self):
         from django.conf import settings
         from telegram_app.storage import clear_cache
         root = os.path.join(settings.MEDIA_ROOT, "word_native", "cache", "questions_pdf")
-        names = ["test_5_a.pdf", "questions_only_5_a.pdf", "test_5_parts/x.pdf", "test_55_a.pdf", "boshqa.txt"]
-        for name in names:
-            os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
-            open(os.path.join(root, name), "w").close()
-        clear_cache(5)
-        self.assertEqual([n for n in names if os.path.exists(os.path.join(root, n))], names[3:])
+        mine, now = self.test.pk, time.time()
+        ages = {f"test_{mine}_a.pdf": 9000, f"questions_only_{mine}_a.pdf": 8000, f"test_{mine}_parts/x.pdf": 7000,
+                "test_999999_a.pdf": 9000, "test_999998_a.pdf": 10, "boshqa.txt": 9000}
+        for name, age in ages.items():
+            path = os.path.join(root, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as target:
+                target.write(b"12345")
+            os.utime(path, (now - age, now - age))
+        left = lambda: [name for name in ages if os.path.exists(os.path.join(root, name))]
+        clear_cache()  # o'chirilgan testniki ketadi, hozirgina yozilgani va tayyor nusxalar qoladi
+        self.assertEqual(left(), [name for name in ages if name != "test_999999_a.pdf"])
+        clear_cache(limit=12)  # joy yetmasa, eng uzoq ishlatilmagani ketadi
+        self.assertEqual(left(), [f"test_{mine}_parts/x.pdf", "test_999998_a.pdf", "boshqa.txt"])
 
     def test_unsent_test_waits_for_the_bot_watcher(self):
         from telegram_app.models import PendingTest
