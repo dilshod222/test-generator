@@ -9,6 +9,7 @@ staticfiles/
 .env
 # Internet server (Cloudflare) — maxfiy va vaqtinchalik fayllar
 .env.server
+tools/start.zip
 tools/
 frontend/dist_web/
 

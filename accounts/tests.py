@@ -187,6 +187,87 @@ class AccountTests(TestCase):
         # Egasi ro'yxatni ko'radi, lekin birovning testini emas.
         self.assertEqual(self.client.get(f"/api/word-native/tests/{self.test.pk}/").status_code, 404)
 
+    def test_start_data_takes_accounts_and_one_monitoring(self):
+        import os
+        import tempfile
+        from docx import Document
+        from django.core.management.base import CommandError
+        self.make_owner(self.b)
+        AllowedUser.objects.create(user_id=77, account=self.a)
+        word = BytesIO()
+        Document().save(word)
+        with tempfile.TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder, ACCOUNTS=False):
+            from django.core.files.base import ContentFile
+            mine = WordNativeMonitoring.objects.create(title="Oxirgi", owner=self.b)
+            test = WordNativeTest(title="5-sinf", owner=self.b, monitoring=mine, question_count=1)
+            test.original_file.save("asl.docx", ContentFile(word.getvalue()), save=False)
+            test.save()
+            variant = WordNativeVariant(native_test=test, variant_number=1, answer_key={"1": "B"},
+                                        answer_rows=[{"question_number": 1, "correct_answer": "B"}])
+            variant.docx_file.save("v.docx", ContentFile(word.getvalue()), save=False)
+            variant.save()
+            WordNativeScanResult.objects.create(session=WordNativeScanSession.objects.create(native_test=test),
+                                                variant=variant, file_name="b.jpg", student_first_name="Oquvchi")
+            path = os.path.join(folder, "start.zip")
+            call_command("start_data", "export", path, monitoring=mine.pk, stdout=StringIO())
+            with self.assertRaises(CommandError):
+                call_command("start_data", "import", path, stdout=StringIO())
+            WordNativeTest.objects.all().delete()
+            WordNativeMonitoring.objects.all().delete()
+            get_user_model().objects.all().delete()
+            with patch.dict("os.environ", {"SITE_USERNAME": "vali", "SITE_PASSWORD": "", "TELEGRAM_ALLOWED_IDS": ""}):
+                call_command("ensure_owner", stdout=StringIO())
+            call_command("start_data", "import", path, stdout=StringIO())
+        restored = WordNativeTest.objects.get()
+        self.assertEqual((restored.title, restored.owner.username, restored.monitoring.title), ("5-sinf", "vali", "Oxirgi"))
+        self.assertEqual(restored.created_at, test.created_at)
+        self.assertEqual(restored.variants.get().answer_key, {"1": "B"})
+        self.assertFalse(WordNativeScanResult.objects.exists())
+        self.assertEqual(AllowedUser.objects.get(user_id=77).account.username, "ali")
+        for name, is_main in (("ali", False), ("vali", True)):
+            client = self.client_class()
+            self.assertEqual(client.post("/accounts/login/", {"username": name, "password": PASSWORD}).status_code, 302)
+            self.assertEqual(client.get("/accounts/me/").json()["owner"], is_main)
+
+    def test_remote_list_needs_key(self):
+        self.make_owner(self.b)
+        key, url = "k" * 40, "/accounts/api/users/"
+        good = {"secure": True, "HTTP_AUTHORIZATION": f"Bearer {key}"}
+        self.assertEqual(self.client.get(url, secure=True, HTTP_AUTHORIZATION="Bearer ").status_code, 404)
+        with patch.dict("os.environ", {"ADMIN_API_KEY": "qisqa"}):
+            self.assertEqual(self.client.get(url, secure=True, HTTP_AUTHORIZATION="Bearer qisqa").status_code, 404)
+        with patch.dict("os.environ", {"ADMIN_API_KEY": key}):
+            self.client.force_login(self.b)
+            for bad in ({"secure": True}, {**good, "HTTP_AUTHORIZATION": "Bearer " + "x" * 40}, {**good, "secure": False}):
+                self.assertEqual(self.client.get(url, **bad).status_code, 404)
+            client = self.client_class(enforce_csrf_checks=True)
+            answer = client.get(url, **good)
+            rows = {u["username"]: u for u in answer.json()["users"]}
+            self.assertEqual((rows["ali"]["tests"], rows["vali"]["you"]), (1, True))
+            self.assertNotContains(answer, "Maxfiy")
+            self.assertEqual(client.post(f"{url}{self.b.pk}/delete/", {"tests": 0}, **good).status_code, 400)
+            self.assertEqual(client.post(f"{url}{self.a.pk}/delete/", {"tests": 9}, **good).status_code, 409)
+            self.assertEqual(client.get(f"{url}{self.a.pk}/delete/", **good).status_code, 405)
+            self.assertEqual(client.post(f"{url}{self.a.pk}/delete/", {"tests": 1}, **good).status_code, 200)
+        self.assertFalse(get_user_model().objects.filter(pk=self.a.pk).exists())
+
+    @override_settings(ACCOUNTS=False, ALLOWED_HOSTS=["*"])
+    def test_local_panel_reads_server(self):
+        self.make_owner(self.b)
+        local, url = {"HTTP_HOST": "localhost:8000"}, "/accounts/server-users/"
+        with patch("accounts.remote.connection", return_value=None):
+            self.assertEqual(self.client.get(url, **local).json(), {"connected": False, "users": []})
+        with patch("accounts.remote.connection", return_value=("https://s", "k")), patch("accounts.remote.call") as call:
+            call.return_value = (200, {"users": [{"id": 3}]})
+            self.assertEqual(self.client.get(url, **local).json(), {"connected": True, "users": [{"id": 3}]})
+            self.assertEqual(self.client.get(url, HTTP_HOST="192.168.1.5:8000").status_code, 404)
+            self.assertEqual(self.client.post(f"{url}3/delete/", {"tests": 2}, **local, HTTP_ORIGIN="https://begona.uz").status_code, 404)
+            self.assertEqual(self.client.post(f"{url}3/delete/", {"tests": 2}, **local).status_code, 200)
+            call.assert_called_with("/accounts/api/users/3/delete/", {"tests": "2"})
+            call.side_effect = OSError
+            self.assertEqual(self.client.get(url, **local).status_code, 502)
+            self.assertEqual(self.client.get("/accounts/users/", **local).status_code, 200)
+
     def change(self, **extra):
         return self.client.post("/accounts/profile/", {"name": "Ali", "username": "ali", "current_password": PASSWORD, **extra})
 

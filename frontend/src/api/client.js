@@ -94,3 +94,9 @@ export const deleteUser = (user) =>
   api.post(`/users/${user.id}/delete/`, new URLSearchParams({ tests: user.tests }), accounts);
 
 export const getUsers = () => api.get("/users/", accounts).then(({ data }) => data.users);
+
+// Localhostda: internetdagi serverning foydalanuvchilari.
+export const deleteServerUser = (user) =>
+  api.post(`/server-users/${user.id}/delete/`, new URLSearchParams({ tests: user.tests }), accounts);
+
+export const getServerUsers = () => api.get("/server-users/", accounts).then(({ data }) => data);

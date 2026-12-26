@@ -3,30 +3,33 @@
 Server: Ubuntu 24.04, Arm yoki Intel, 2 CPU, 4 GB+ RAM, 50 GB+ disk. Oracle panelida 80 va 443-portlar ochiq
 (Security List) va IP manzil doimiy (Reserved public IP) bo'lishi shart: IP o'zgarsa, sayt manzili ham o'zgaradi.
 
-## Nima ko'chadi (26.12.2026 holati)
+## Nima o'tadi (egasining qarori, 26.12.2026)
 
-| | Hajmi | |
-|---|---|---|
-| Baza | 400 MB, siqilganda ~260 MB | hisoblar, testlar, kalitlar, natijalar |
-| Word fayllar | ~1100 MB, 3170 ta | oldindan yuboriladi, sayt ishlab turadi |
-| PDF/ZIP keshi | 357 MB | yuborilmaydi, server qayta tayyorlaydi |
+Serverga faqat barcha hisoblar (login, parol hashi, ism, Telegram bog'lanishi) va egasining oxirgi monitoringi
+(testlari, variantlari, javob kalitlari) o'tadi. Boshqa testlar, monitoringlar, tekshirilgan varaqlar, natijalar va
+o'quvchi ismlari kompyuterda qoladi. Kompyuterdan hech narsa o'chirilmaydi.
 
 ## Tartib
 
 1. **O'rnatish** (sayt to'xtamaydi). Kod `/opt/test-generator` ga, `deploy/env.namuna` asosida `deploy/.env`.
-   `TELEGRAM_BOT_TOKEN` hozircha bo'sh. Keyin `sudo bash deploy/ornatish.sh`.
-2. **Haqiqiy testlarni solishtirish** (egasi rozi bo'lgach). `python deploy/kochirish.py nusxa ubuntu@IP`, keyin
-   bir necha testning PDF'i Word natijasi bilan solishtiriladi: formulalar, rasmlar, 2 bet.
-3. **Ko'chish**. `deploy/.env` ga bot tokeni yoziladi, kompyuterdagi sayt oynasi yopiladi,
-   `python deploy/kochirish.py yakun ubuntu@IP`. Baza yaxlitligi va qatorlar soni solishtiriladi, farq bo'lsa to'xtaydi.
-   Bot tugmasi doimiy manzilga o'tadi. Uzilish: asosan ~260 MB yuborish vaqti (10 Mbit/s da ~4 daqiqa) va ishga tushish.
-4. **Tekshirish**. Havola brauzerda, test yaratish, botdan 3 ta fayl, skaner, serverni qayta yoqish.
-5. **Zaxira**. Serverda har kuni 03:30 da (oxirgi 7 kun). Kompyuterga: `deploy/zaxirani_olish.ps1 -Server ubuntu@IP`.
+   `SECRET_KEY` va `ADMIN_API_KEY` yangi yaratiladi, `SITE_PASSWORD` va bot tokeni hozircha bo'sh.
+   Keyin `sudo bash deploy/ornatish.sh`.
+2. **Boshlash** (sayt to'xtamaydi). `python manage.py start_data export tools/start.zip --monitoring RAQAM`, keyin
+   `python deploy/kochirish.py boshlash ubuntu@IP tools/start.zip`. Server bo'sh bo'lmasa, buyruq rad etadi.
+   `tools/start.zip` ichida parol hashlari bor, yuklangach o'chiriladi.
+3. **Tekshirish**. Kirish, PDF (formulalar, rasmlar, 2 bet), varaq tekshirish, serverni qayta yoqish.
+4. **Bot**. `deploy/.env` ga bot tokeni va webhook siri yoziladi, kompyuterdagi sayt oynasi yopiladi,
+   `python deploy/kochirish.py bot ubuntu@IP`. Bot tugmasi yangi manzilga o'tadi.
+5. **Admin panel**. Kompyuterdagi `.env.server` ga `SERVER_URL=https://...` va `SERVER_ADMIN_KEY=` (serverdagi
+   `ADMIN_API_KEY`) yoziladi. Localhostdagi Admin panelda serverdagi foydalanuvchilar ko'rinadi.
+6. **Kuzatuv**. `deploy/kuzatuvchi.sh` har daqiqada sayt va botni tekshiradi, muzlab qolsa qayta yoqadi, tuzalmasa
+   egasiga Telegramda yozadi. Server butunlay o'chsa, bu xabar kelmaydi: uni tashqaridan kuzatish kerak.
+7. **Zaxira**. Serverda har kuni 03:30 da (oxirgi 7 kun). Kompyuterga: `deploy/zaxirani_olish.ps1 -Server ubuntu@IP`.
 
 ## Orqaga qaytish
 
-`python deploy/kochirish.py qaytish ubuntu@IP`, keyin `internetga_chiqarish.bat`. Kompyuterdagi baza va fayllar
-o'chirilmagani uchun sayt ko'chishdan oldingi holatda ochiladi. Serverda keyin yaratilgan testlar `.testgen` bilan olinadi.
+`python deploy/kochirish.py qaytish ubuntu@IP`, keyin `internetga_chiqarish.bat`. Kompyuterdagi baza o'zgarmagani
+uchun hammasi avvalgidek ochiladi. Serverda keyin yaratilgan testlar serverda qoladi.
 
 ## Serverdan serverga (sinov muddati tugashidan oldin)
 

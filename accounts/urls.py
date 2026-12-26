@@ -10,4 +10,8 @@ urlpatterns = [
     path("profile/", views.profile),
     path("users/", views.users),
     path("users/<int:user_id>/delete/", views.delete_user),
+    path("server-users/", views.server_users),
+    path("server-users/<int:user_id>/delete/", views.server_users),
+    path("api/users/", views.remote_api_users),
+    path("api/users/<int:user_id>/delete/", views.remote_api_users),
 ]
