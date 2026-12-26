@@ -1,0 +1,49 @@
+# Avtomatik yangilanishni (deploy/yangilash.sh) sinaydi: buzuq kod rad etiladi, ishga tushmagani qaytariladi, to'g'risi o'rnatiladi.
+name: Yangilash sinovi
+on:
+  push:
+    branches: [yangilash-sinovi]
+permissions:
+  contents: write
+jobs:
+  sinov:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: Sinov
+        run: |
+          mkdir -p /tmp/natija
+          {
+            printf 'SAYT=localhost\nSITE_USERNAME=ustoz\nSITE_PASSWORD=Sinov-2026-parol\nSECRET_KEY=%s\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_WEBHOOK_SECRET=\nADMIN_API_KEY=\nTARMOQ=sinov\n' "$(openssl rand -hex 30)" > deploy/.env
+            sudo bash deploy/ornatish.sh 2>&1 | tail -3
+            sudo rm /etc/cron.d/test-generator-*
+            git config user.name sinov; git config user.email sinov@users.noreply.github.com
+            git init -q --bare /tmp/r.git; git remote set-url origin /tmp/r.git
+            sudo git config --global --add safe.directory '*'
+            sudo chown -R root .git
+            git clone -q --no-local "$PWD" /tmp/ish 2>/dev/null || sudo git clone -q "$PWD" /tmp/ish; sudo chown -R "$USER" /tmp/ish /tmp/r.git
+            cd /tmp/ish; git config user.name sinov; git config user.email sinov@users.noreply.github.com; git checkout -q -B asos; cd - >/dev/null
+            yukla() { (cd /tmp/ish; git add -A; git commit -qm "$1"; git push -qf /tmp/r.git HEAD:refs/heads/sinov); }
+            asos() { (cd /tmp/ish; git reset -q --hard "$BOSH"); }
+            BOSH=$(git -C /tmp/ish rev-parse HEAD)
+            holat() {
+              echo "HOLAT [$1]: sayt $(curl -sk -o /dev/null -w '%{http_code}' https://localhost/accounts/login/), kod $(sudo git log -1 --format=%s | cut -c1-40), migratsiya $(sudo sqlite3 deploy/data/data/db.sqlite3 'select count(*) from django_migrations'), foydalanuvchi $(sudo sqlite3 deploy/data/data/db.sqlite3 'select count(*) from auth_user'), yangi fayl $(sudo docker exec test-generator-sayt-1 sh -c 'ls YANGI 2>/dev/null || echo yoq')"; }
+            yur() { local s=$(date +%s); echo "=== $1"; sudo KUZATUV_CURL=-k bash deploy/yangilash.sh 2>&1 | tail -30; echo "$(($(date +%s) - s)) soniya"; holat "$1"; }
+            MIG='from django.db import migrations\n\n\nclass Migration(migrations.Migration):\n    dependencies = [("accounts", "0002_server_test")]\n    operations = []\n'
+            holat boshida
+            printf '\n\nclass Buzuq(TestCase):\n    def test_buzuq(self):\n        self.fail("ataylab")\n' >> /tmp/ish/accounts/tests.py; yukla "buzuq test"; yur "1 buzuq test"
+            yur "1b usha kod qayta sinalmaydi"
+            asos; sed -i 's/^RUN npm ci/RUN exit 7/' /tmp/ish/deploy/Dockerfile; yukla "yigilmaydi"; yur "2 yigilmaydi"
+            asos; printf "$MIG" > /tmp/ish/accounts/migrations/0003_sinov.py; sed -i 's/exec gunicorn/exit 3; gunicorn/' /tmp/ish/deploy/Dockerfile; yukla "ishga tushmaydi"; yur "3 ishga tushmaydi, qaytadi"
+            asos; printf "$MIG" > /tmp/ish/accounts/migrations/0003_sinov.py; echo ha > /tmp/ish/YANGI; yukla "togri kod"; yur "4 togri kod"
+            yur "4b yangi kod yoq"; sudo ls -l deploy/data/data; sudo docker images
+          } > /tmp/natija/yangilash.txt 2>&1 || true
+          cat /tmp/natija/yangilash.txt
+      - name: Natijani saqlash
+        if: always()
+        run: |
+          cd /tmp/natija && git init -q -b yangilash-sinovi-natija && git add -A
+          git -c user.name=sinov -c user.email=sinov@users.noreply.github.com commit -qm natija
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" yangilash-sinovi-natija
