@@ -1,0 +1,6 @@
+/usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+varaqlar 10 ("yolg'iz PDF, 10 variant", 21.0, 637546) ("yolg'iz tekshirish, 10 varaq", 47.5, '201 ')
+birga [('yangi test va PDF', 36.7, 637359), ('yangi test va PDF', 55.9, 637837), ('tekshirish', 63.3, '201 '), ('tekshirish', 63.0, '201 ')] jami 63.8
+shu paytda oddiy sahifa: eng ko'pi 0.7 soniya
+{"xotira_cho'qqisi_MB": 1363}

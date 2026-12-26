@@ -1,0 +1,60 @@
+#20 4.844 Downloading reportlab-5.2.0-py3-none-any.whl (2.0 MB)
+#20 4.865    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 110.8 MB/s eta 0:00:00
+#20 4.876 Downloading pypdf-7.4.2-py3-none-any.whl (441 kB)
+#20 4.879    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 441.2/441.2 kB 446.6 MB/s eta 0:00:00
+#20 4.893 Downloading pymupdf-2.3-cp311-abi3-manylinux_2_28_aarch64.whl (68.4 MB)
+#20 5.194    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 68.4/68.4 MB 227.4 MB/s eta 0:00:00
+#20 5.203 Downloading pymupdf_layout-2.3-py3-none-any.whl (1.5 kB)
+#20 5.213 Downloading pymupdf4llm-2.3-py3-none-any.whl (1.0 kB)
+#20 5.224 Downloading lxml-6.2.1-cp311-cp311-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl (5.1 MB)
+#20 5.241    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 5.1/5.1 MB 345.1 MB/s eta 0:00:00
+#20 5.250 Downloading beautifulsoup4-4.15.0-py3-none-any.whl (109 kB)
+#20 5.253    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 109.9/109.9 kB 406.0 MB/s eta 0:00:00
+#20 5.264 Downloading playwright-1.66.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (54.0 MB)
+#20 5.468    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 54.0/54.0 MB 255.8 MB/s eta 0:00:00
+#20 5.479 Downloading psycopg2_binary-2.9.13-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl (5.9 MB)
+#20 5.505    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 5.9/5.9 MB 242.0 MB/s eta 0:00:00
+#20 5.515 Downloading asgiref-3.14.0-py3-none-any.whl (28 kB)
+#20 5.527 Downloading greenlet-3.5.6-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl (613 kB)
+#20 5.530    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 613.4/613.4 kB 423.7 MB/s eta 0:00:00
+#20 5.541 Downloading soupsieve-4.1.6-py3-none-any.whl (66 kB)
+#20 5.542    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 66.0/66.0 kB 341.5 MB/s eta 0:00:00
+#20 5.553 Downloading sqlparse-0.6.1-py3-none-any.whl (51 kB)
+#20 5.554    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 51.2/51.2 kB 328.5 MB/s eta 0:00:00
+#20 5.564 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#20 5.566    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 45.6/45.6 kB 223.2 MB/s eta 0:00:00
+#20 5.577 Downloading charset_normalizer-3.5.3-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (245 kB)
+#20 5.579    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 245.2/245.2 kB 388.0 MB/s eta 0:00:00
+#20 5.589 Downloading et_xmlfile-2.0.0-py3-none-any.whl (18 kB)
+#20 5.599 Downloading networkx-3.6.1-py3-none-any.whl (2.1 MB)
+#20 5.607    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.1/2.1 MB 336.6 MB/s eta 0:00:00
+#20 5.618 Downloading onnxruntime-1.32.0-cp311-cp311-manylinux_2_28_aarch64.whl (23.2 MB)
+#20 5.738    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 23.2/23.2 MB 216.9 MB/s eta 0:00:00
+#20 5.751 Downloading psutil-7.2.2-cp36-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (156 kB)
+#20 5.753    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 157.0/157.0 kB 397.0 MB/s eta 0:00:00
+#20 5.766 Downloading pyyaml-6.0.5-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (811 kB)
+#20 5.770    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 811.8/811.8 kB 442.0 MB/s eta 0:00:00
+#20 5.780 Downloading tabulate-0.10.0-py3-none-any.whl (39 kB)
+#20 5.790 Downloading protobuf-7.37.1-cp310-abi3-manylinux2014_aarch64.whl (359 kB)
+#20 5.793    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 359.4/359.4 kB 414.2 MB/s eta 0:00:00
+#20 5.804 Downloading flatbuffers-26.12.11-py3-none-any.whl (30 kB)
+#20 6.206 Installing collected packages: flatbuffers, whitenoise, typing_extensions, tabulate, sqlparse, soupsieve, pyyaml, pypdf, psycopg2-binary, psutil, protobuf, Pillow, numpy, networkx, lxml, gunicorn, greenlet, et-xmlfile, charset-normalizer, asgiref, reportlab, python-docx, playwright, openpyxl, opencv-python-headless, onnxruntime, Django, beautifulsoup4, djangorestframework, django-cors-headers, dj-database-url, pymupdf4llm, pymupdf-layout, PyMuPDF
+#20 15.58 Successfully installed Django-5.2.20 Pillow-13.0.0 PyMuPDF-2.3 asgiref-3.14.0 beautifulsoup4-4.15.0 charset-normalizer-3.5.3 dj-database-url-3.2.0 django-cors-headers-4.9.0 djangorestframework-3.18.3 et-xmlfile-2.0.0 flatbuffers-26.12.11 greenlet-3.5.6 gunicorn-27.0.1 lxml-6.2.1 networkx-3.6.1 numpy-2.4.6 onnxruntime-1.32.0 opencv-python-headless-5.1.0.95 openpyxl-3.1.5 playwright-1.66.1 protobuf-7.37.1 psutil-7.2.2 psycopg2-binary-2.9.13 pymupdf-layout-2.3 pymupdf4llm-2.3 pypdf-7.4.2 python-docx-1.2.0 pyyaml-6.0.5 reportlab-5.2.0 soupsieve-4.1.6 sqlparse-0.6.1 tabulate-0.10.0 typing_extensions-4.16.0 whitenoise-6.12.0
+#20 15.58 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+#20 15.68 
+#20 15.68 [notice] A new release of pip is available: 24.0 -> 26.3.1
+#20 15.68 [notice] To update, run: pip install --upgrade pip
+#20 DONE 18.6s
+
+#21 [stage-1 8/9] COPY . .
+#21 DONE 0.1s
+
+#22 [stage-1 9/9] COPY --from=frontend /app/frontend/dist /app/frontend/dist
+#22 DONE 0.0s
+
+#23 exporting to image
+#23 exporting layers
+#23 exporting layers 2.6s done
+#23 writing image sha256:d409c2175cd193e1b753239d2a0427437feebc3fc61393b900517b815391c2cf done
+#23 naming to docker.io/library/sayt done
+#23 DONE 2.6s

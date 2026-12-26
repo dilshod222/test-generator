@@ -1,0 +1,275 @@
++ docker tag sayt test-generator
++ sudo ss -lntup
++ grep -E ':(80|443) '
++ sudo bash ornatish.sh
++ tail -15
+ Container test-generator-sayt-1  Creating
+ Container test-generator-sayt-1  Created
+ Container test-generator-https-1  Creating
+ Container test-generator-https-1  Created
+ Container test-generator-sayt-1  Starting
+ Container test-generator-sayt-1  Started
+ Container test-generator-https-1  Starting
+ Container test-generator-https-1  Started
+ Container test-generator-sayt-1  Waiting
+ Container test-generator-https-1  Waiting
+ Container test-generator-https-1  Healthy
+ Container test-generator-sayt-1  Healthy
+NAME                     IMAGE            COMMAND                  SERVICE   CREATED         STATUS                   PORTS
+test-generator-https-1   caddy:2          "caddy run --config …"   https     7 seconds ago   Up 7 seconds             0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 0.0.0.0:443->443/udp, [::]:443->443/udp, 2019/tcp
+test-generator-sayt-1    test-generator   "sh -c 'set -e; pyth…"   sayt      7 seconds ago   Up 7 seconds (healthy)   
++ sleep 3
++ curl -sk -o /dev/null -w 'https kirish %{http_code}\n' https://localhost/accounts/login/
+https kirish 200
++ curl -sk -o /dev/null -w 'api loginsiz %{http_code}\n' https://localhost/api/word-native/tests/
+api loginsiz 401
++ sudo ./zaxira.sh
+2026-12-26 19:23:20 tayyor: 20K
++ sudo ./zaxira.sh
+2026-12-26 19:23:20 tayyor: 20K
++ sudo find zaxira -maxdepth 2
+zaxira
+zaxira/2026-12-26
+zaxira/2026-12-26/db.sqlite3.gz
+zaxira/2026-12-26/media
++ sudo sh -c 'gunzip -c zaxira/20*/db.sqlite3.gz'
++ sqlite3 /tmp/b.sqlite3 'select count(*) from auth_user'
+1
++ : '--- boshlash: '\''kompyuter'\''dan faqat hisoblar va bitta monitoring o'\''tadi'
++ cd ..
++ mkdir -p kompyuter tools
++ docker run --rm -v /home/runner/work/test-generator/test-generator/kompyuter:/data -e SINOV_PAPKA=/data sayt python deploy/pdf_sinovi.py /tmp/n
++ tail -1
++ cut -c1-80
+/usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+{"tizim": "Linux aarch64", "bet": 12, "variant": 3, "bir_variantga": 4.0, "test_
++ docker run --rm -v /home/runner/work/test-generator/test-generator/kompyuter:/data -v /home/runner/work/test-generator/test-generator/deploy/sinov_baza.py:/s.py sayt sh -c 'python manage.py shell -c '\''exec(open("/s.py").read())'\'' && python manage.py start_data export /data/start.zip --monitoring 1'
+25 objects imported automatically (use -v 2 for details).
+
+/usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+2 ta hisob, “Oxirgi monitoring”: 1 ta test, 0 MB
++ sudo chown -R runner kompyuter
++ ls -l kompyuter/start.zip
+-rw------- 1 runner root 723028 Dec 26 19:23 kompyuter/start.zip
++ sudo ln -s /home/runner/work/test-generator/test-generator /opt/test-generator
++ ssh-keygen -qt ed25519 -N '' -f /home/runner/.ssh/test_generator
++ cat /home/runner/.ssh/test_generator.pub
++ chmod 600 /home/runner/.ssh/authorized_keys
++ chmod 755 /home/runner
++ sudo systemctl start ssh
++ ssh-keyscan localhost
++ python3 deploy/kochirish.py boshlash runner@localhost kompyuter/start.zip
+/usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+2 ta hisob, “Oxirgi monitoring”: 1 ta test
+Tayyor, 3 soniya
++ python3 deploy/kochirish.py boshlash runner@localhost kompyuter/start.zip
++ grep -o 'Server bo.sh emas.*'
+Server bo'sh emas, hech narsa o'zgartirilmadi.
++ ls deploy/data
+ls: cannot open directory 'deploy/data': Permission denied
++ cd deploy
++ for t in auth_user exams_wordnativemonitoring exams_wordnativetest exams_wordnativevariant exams_wordnativescanresult
+++ sudo sqlite3 data/data/db.sqlite3 'select count(*) from auth_user'
++ echo 'auth_user 2'
+auth_user 2
++ for t in auth_user exams_wordnativemonitoring exams_wordnativetest exams_wordnativevariant exams_wordnativescanresult
+++ sudo sqlite3 data/data/db.sqlite3 'select count(*) from exams_wordnativemonitoring'
++ echo 'exams_wordnativemonitoring 1'
+exams_wordnativemonitoring 1
++ for t in auth_user exams_wordnativemonitoring exams_wordnativetest exams_wordnativevariant exams_wordnativescanresult
+++ sudo sqlite3 data/data/db.sqlite3 'select count(*) from exams_wordnativetest'
++ echo 'exams_wordnativetest 1'
+exams_wordnativetest 1
++ for t in auth_user exams_wordnativemonitoring exams_wordnativetest exams_wordnativevariant exams_wordnativescanresult
+++ sudo sqlite3 data/data/db.sqlite3 'select count(*) from exams_wordnativevariant'
++ echo 'exams_wordnativevariant 3'
+exams_wordnativevariant 3
++ for t in auth_user exams_wordnativemonitoring exams_wordnativetest exams_wordnativevariant exams_wordnativescanresult
+++ sudo sqlite3 data/data/db.sqlite3 'select count(*) from exams_wordnativescanresult'
++ echo 'exams_wordnativescanresult 0'
+exams_wordnativescanresult 0
++ set +x
+kirish egasi 302
+egasi testlari 200
+['Otadigan test']
+kirish ali 302
+ali testlari 200
+[]
+kalitsiz royxat 404
+kalit bilan royxat 200
+{"users": [{"id": 2, "name": "ali", "username": "ali", "joined": "2026-12-26T19:23:32.557Z", "last_seen": "2026-12-26T19:23:40.230Z", "tests": 0, "scans": 0, "variants": 0, "last_test": null, "telegram": false, "you": false}, {"id": 1, "name": "Egasi", "username": "egasi", "joined": "2026-12-26T19:2
+
++ cd ..
++ python3 deploy/kochirish.py bot runner@localhost
+ Container test-generator-sayt-1  Recreate
+ Container test-generator-sayt-1  Recreated
+ Container test-generator-https-1  Running
+ Container test-generator-sayt-1  Starting
+ Container test-generator-sayt-1  Started
+ Container test-generator-sayt-1  Waiting
+ Container test-generator-https-1  Waiting
+ Container test-generator-https-1  Healthy
+ Container test-generator-sayt-1  Healthy
+ Container test-generator-sayt-1  Running
+ Container test-generator-bot-1  Creating
+ Container test-generator-bot-1  Created
+ Container test-generator-sayt-1  Waiting
+ Container test-generator-sayt-1  Healthy
+ Container test-generator-bot-1  Starting
+ Container test-generator-bot-1  Started
+bot-1  |   warnings.warn(
+bot-1  | CommandError: HTTPS manzil va TELEGRAM_WEBHOOK_SECRET kerak.
+bot-1  | /usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+bot-1  |   warnings.warn(
+bot-1  | CommandError: HTTPS manzil va TELEGRAM_WEBHOOK_SECRET kerak.
+Tayyor, 31 soniya
++ ls tools
+bot_serverda.txt
++ python3 deploy/kochirish.py qaytish runner@localhost
+ Container test-generator-bot-1  Stopping
+ Container test-generator-bot-1  Stopped
+Serverdagi bot to'xtadi. Endi internetga_chiqarish.bat ni oching. Serverdagi sayt va testlar joyida qoladi.
+Tayyor, 0 soniya
++ ls tools
++ curl -sk -o /dev/null -w 'bot qaytgach sayt %{http_code}\n' https://localhost/accounts/login/
+bot qaytgach sayt 200
++ sudo ./zaxira.sh
+2026-12-26 19:24:12 tayyor: 836K
++ sudo find zaxira -maxdepth 2
+zaxira
+zaxira/kuzatuvchi.txt
+zaxira/2026-12-26
+zaxira/2026-12-26/db.sqlite3.gz
+zaxira/2026-12-26/media
++ : '--- muzlab qolgan sayt o'\''zi tiklanadimi (cron o'\''rniga qo'\''lda, sertifikat mahalliy)'
++ sudo rm /etc/cron.d/test-generator-kuzatuvchi
++ kuz
++ sudo KUZATUV_CURL=-k ./kuzatuvchi.sh
++ grep -v Container
++ sudo cat data/kuzatuvchi.txt
+0 0
++ docker top test-generator-sayt-1 -eo pid,comm
++ awk '/gunicorn|python/{print $1}'
++ xargs sudo kill -STOP
++ kuz
++ sudo KUZATUV_CURL=-k ./kuzatuvchi.sh
++ grep -v Container
+2026-12-26 19:24:32 sayt javob bermadi (1)
++ sudo cat data/kuzatuvchi.txt
+1 0
++ kuz
++ sudo KUZATUV_CURL=-k ./kuzatuvchi.sh
++ grep -v Container
+2026-12-26 19:24:52 sayt javob bermadi (2)
++ sudo cat data/kuzatuvchi.txt
+2 0
++ sleep 15
++ kuz
++ sudo KUZATUV_CURL=-k ./kuzatuvchi.sh
++ grep -v Container
++ sudo cat data/kuzatuvchi.txt
+0 0
++ curl -sk -m 10 -o /dev/null -w 'muzlagandan keyin %{http_code}\n' https://localhost/accounts/login/
+muzlagandan keyin 200
++ sudo docker compose stop -t 5 sayt
++ kuz
++ sudo KUZATUV_CURL=-k ./kuzatuvchi.sh
++ grep -v Container
++ sudo cat data/kuzatuvchi.txt
+0 0
+++ sudo docker compose ps -a --format '{{.State}}' sayt
++ echo 'ataylab toxtatilgan: exited'
+ataylab toxtatilgan: exited
++ sudo docker compose up -d --wait
++ : '--- serverdan serverga: ikkinchi '\''server'\'' boshqa papka va portda'
++ cd ..
++ git worktree add -q --detach /tmp/yangi
++ sudo mv /tmp/yangi /opt/yangi
++ mkdir -p /opt/yangi/deploy/data/data /opt/yangi/deploy/data/media
++ cat deploy/.env
++ echo
++ echo COMPOSE_PROJECT_NAME=yangi
++ printf 'services:\n  https:\n    ports: !override ["8080:80", "8443:443"]\n'
++ python3 deploy/kochirish.py nusxa runner@localhost runner@localhost:/opt/yangi/deploy
+Fayllar: 4 ta, uzatiladi: 4 ta, 0 MB
+Tayyor, 1 soniya
++ python3 deploy/kochirish.py yakun runner@localhost runner@localhost:/opt/yangi/deploy
+ Container test-generator-bot-1  Stopping
+ Container test-generator-bot-1  Stopped
+ Container test-generator-sayt-1  Stopping
+ Container test-generator-sayt-1  Stopped
+Fayllar: 4 ta, uzatiladi: 0 ta, 0 MB
+Baza butun, qatorlar soni bir xil
+ Container yangi-sayt-1  Creating
+ Container yangi-sayt-1  Created
+ Container yangi-https-1  Creating
+ Container yangi-https-1  Created
+ Container yangi-sayt-1  Starting
+ Container yangi-sayt-1  Started
+ Container yangi-https-1  Starting
+ Container yangi-https-1  Started
+ Container yangi-https-1  Waiting
+ Container yangi-sayt-1  Waiting
+ Container yangi-https-1  Healthy
+ Container yangi-sayt-1  Healthy
+ Container yangi-sayt-1  Running
+ Container yangi-bot-1  Creating
+ Container yangi-bot-1  Created
+ Container yangi-sayt-1  Waiting
+ Container yangi-sayt-1  Healthy
+ Container yangi-bot-1  Starting
+ Container yangi-bot-1  Started
+bot-1  |   warnings.warn(
+bot-1  | CommandError: HTTPS manzil va TELEGRAM_WEBHOOK_SECRET kerak.
+bot-1  | /usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+bot-1  |   warnings.warn(
+bot-1  | CommandError: HTTPS manzil va TELEGRAM_WEBHOOK_SECRET kerak.
+Tayyor, 33 soniya
++ cd deploy
++ curl -sk -o /dev/null -w 'yangi server %{http_code}\n' https://localhost:8443/accounts/login/
+yangi server 200
++ sudo sqlite3 /opt/yangi/deploy/data/data/db.sqlite3 'select '\''yangi serverda variantlar'\'', count(*) from exams_wordnativevariant'
+yangi serverda variantlar|3
++ sudo docker compose ps --services --status running
++ sed 's/^/eski serverda yoniq: /'
+eski serverda yoniq: https
++ cd ..
++ python3 deploy/kochirish.py qaytish runner@localhost runner@localhost:/opt/yangi/deploy
+ Container yangi-bot-1  Stopping
+ Container yangi-bot-1  Stopped
+ Container yangi-sayt-1  Stopping
+ Container yangi-sayt-1  Stopped
+ Container test-generator-https-1  Running
+ Container test-generator-sayt-1  Starting
+ Container test-generator-sayt-1  Started
+ Container test-generator-sayt-1  Waiting
+ Container test-generator-https-1  Waiting
+ Container test-generator-https-1  Healthy
+ Container test-generator-sayt-1  Healthy
+ Container test-generator-sayt-1  Running
+ Container test-generator-sayt-1  Waiting
+ Container test-generator-sayt-1  Healthy
+ Container test-generator-bot-1  Starting
+ Container test-generator-bot-1  Started
+Tayyor, 11 soniya
++ curl -sk -o /dev/null -w 'eskisiga qaytgach %{http_code}\n' https://localhost/accounts/login/
+eskisiga qaytgach 200
++ sudo docker compose --profile bot stop bot
+ Container test-generator-bot-1  Stopping
+ Container test-generator-bot-1  Stopped
++ sudo systemctl restart docker
++ sleep 45
++ curl -sk -o /dev/null -w 'docker qayta yongandan keyin %{http_code}\n' https://localhost/accounts/login/
+docker qayta yongandan keyin 200
++ sudo docker compose ps
+NAME                     IMAGE            COMMAND                  SERVICE   CREATED         STATUS                    PORTS
+test-generator-https-1   caddy:2          "caddy run --config …"   https     3 minutes ago   Up 45 seconds             0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 0.0.0.0:443->443/udp, [::]:443->443/udp, 2019/tcp
+test-generator-sayt-1    test-generator   "sh -c 'set -e; pyth…"   sayt      3 minutes ago   Up 45 seconds (healthy)   
++ sudo docker stats --no-stream
+CONTAINER ID   NAME                     CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O     PIDS
+f08b5f5bfd8c   yangi-https-1            0.00%     13.77MiB / 15.57GiB   0.09%     946B / 126B      0B / 4.1kB    10
+4ab2fda1e5df   test-generator-sayt-1    0.04%     131.4MiB / 15.57GiB   0.82%     1.8kB / 3.98kB   0B / 13.8MB   11
+02fc47709b85   test-generator-https-1   0.00%     14.33MiB / 15.57GiB   0.09%     6.4kB / 6.38kB   0B / 4.1kB    9

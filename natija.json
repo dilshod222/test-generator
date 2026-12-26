@@ -1,0 +1,37 @@
+{
+ "tizim": "Linux aarch64",
+ "bet": 12,
+ "variant": 3,
+ "bir_variantga": 4.0,
+ "test_soniya": 1.4,
+ "pdf_soniya": 2.3,
+ "online_savol_soniya": 2.0,
+ "shriftlar": [
+  "BAAAAA+Caladea-Bold",
+  "CAAAAA+Caladea-Bold",
+  "DAAAAA+Caladea-Bold",
+  "EAAAAA+Caladea-Regular",
+  "FAAAAA+LiberationSerif",
+  "FAAAAA+LiberationSerif-Italic",
+  "GAAAAA+LiberationSerif",
+  "GAAAAA+OpenSymbol",
+  "HAAAAA+LiberationSerif-Italic",
+  "HAAAAA+OpenSymbol",
+  "Helvetica",
+  "Helvetica-Bold"
+ ],
+ "matn_uzunligi": [
+  1540,
+  1276,
+  585,
+  0,
+  1754,
+  1062,
+  585,
+  0,
+  1877,
+  939,
+  585,
+  0
+ ]
+}
