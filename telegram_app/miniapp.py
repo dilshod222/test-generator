@@ -3,18 +3,19 @@
 /telegram/app/ Telegram imzosini (initData) tekshiradi. Telegram hisobi sayt hisobiga
 bog'langan bo'lsa, odam parolsiz kiradi. Bog'lanmagan bo'lsa kirish/ro'yxatdan o'tish
 sahifasi ochiladi va kirgan zahoti bog'lanadi.
-Fayllar tashqi brauzerda ochiladi, unda cookie yo'q: ularga qisqa muddatli havola beriladi.
+Fayllarni bot chatga yuboradi (files.py). 50 MB dan kattasiga qisqa muddatli havola beriladi.
 """
 from django.contrib.auth import get_user_model, login, logout
 from django.core import signing
-from django.http import HttpResponse, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import AllowedUser
-from .service import account_id, verified_user
+from .files import queue_file
+from .service import account_id, bot_call, verified_user
 
 LINK_AGE = 5 * 60
 LINK_PARAM = "tgk="
@@ -90,14 +91,28 @@ def session(request):
     return JsonResponse({"url": "/accounts/login/"})
 
 
+def signed_path(user, path):
+    joiner = "&" if "?" in path else "?"
+    return path + joiner + LINK_PARAM + signing.dumps([user.pk, path], salt="tg-link")
+
+
 @csrf_exempt
 @require_POST
-def link(request):
-    if not request.user.is_authenticated:
+def send(request):
+    """Yuklab olish tugmasi bosilganda faylni shu odamning bot chatiga yuboradi."""
+    chat = request.session.get("tg")
+    if not request.user.is_authenticated or not chat:
         return JsonResponse({"error": "Botni qayta oching."}, status=403)
     path = request.POST.get("path", "")
     if not path.startswith("/api/") or LINK_PARAM in path:
         return JsonResponse({"error": "Manzil noto‘g‘ri."}, status=400)
-    joiner = "&" if "?" in path else "?"
-    return HttpResponse(path + joiner + LINK_PARAM + signing.dumps([request.user.pk, path], salt="tg-link"),
-                        content_type="text/plain")
+    try:
+        bot_call("sendChatAction", {"chat_id": chat, "action": "upload_document"})
+    except ValueError:
+        return JsonResponse({"error": "Bot sizga yoza olmadi. Bot chatida /start bosib, qayta urinib ko‘ring."}, status=502)
+    user, root = request.user, request.build_absolute_uri("/")[:-1]
+    # request.user dangasa obyekt: fon oqimiga haqiqiy foydalanuvchini beramiz.
+    user = get_user_model().objects.get(pk=user.pk)
+    queued = queue_file(user, chat, path, lambda: root + signed_path(user, path))
+    return JsonResponse({"message": "Fayl tayyorlanmoqda. Bot uni chatga yuboradi." if queued
+                         else "Bu fayl allaqachon tayyorlanmoqda. Bot uni chatga yuboradi."})

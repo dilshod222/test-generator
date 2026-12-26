@@ -5,7 +5,7 @@ urlpatterns = [
     path("app/", miniapp.app),
     path("bridge.js", miniapp.bridge),
     path("session/", miniapp.session),
-    path("link/", miniapp.link),
+    path("send/", miniapp.send),
     path("webhook/", views.webhook),
     path("preview/", views.preview),
     path("generate/", views.generate),

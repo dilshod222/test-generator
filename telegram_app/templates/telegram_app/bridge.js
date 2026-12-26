@@ -5,15 +5,16 @@
   tg.expand();
   if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes();
 
-  // Fayllar tashqi brauzerda ochiladi: qisqa muddatli havola olinadi.
-  // So'rov sinxron, chunki Telegram openLink'ni faqat bosish paytida qabul qiladi.
+  // Fayl brauzerga tushmaydi: bot uni chatga xabar qilib yuboradi.
   function openFile(url) {
-    var request = new XMLHttpRequest();
-    request.open("POST", "/telegram/link/", false);
-    request.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-    request.send("path=" + encodeURIComponent(url.pathname + url.search));
-    if (request.status === 200) tg.openLink(url.origin + request.responseText);
-    else tg.showAlert("Faylni ochib bo‘lmadi. Botni qayta oching.");
+    var failed = "Faylni yuborib bo‘lmadi. Botni qayta oching.";
+    fetch("/telegram/send/", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "path=" + encodeURIComponent(url.pathname + url.search)
+    }).then(function (response) { return response.json(); })
+      .then(function (data) { tg.showAlert(data.message || data.error || failed); })
+      .catch(function () { tg.showAlert(failed); });
   }
   function isFile(url) {
     return url.origin === location.origin && url.pathname.indexOf("/api/") === 0;
