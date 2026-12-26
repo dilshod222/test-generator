@@ -25,6 +25,11 @@ jobs:
           docker run --rm -v "$PWD/natija:/natija" sayt python deploy/pdf_sinovi.py /natija > natija/pdf.txt 2>&1 || true
           tail -20 natija/pdf.txt; docker run --rm sayt sh -c 'fc-match "Cambria Math"; soffice --version' | tee natija/shrift.txt
           tail -60 yigish.log > natija/yigish.txt
+      - name: Kichik server yuklamasi (1 CPU, 6 GB)
+        if: always()
+        run: |
+          docker run --rm --cpus=1 --memory=6g --memory-swap=6g sayt python deploy/yuk_sinovi.py > natija/yuk.txt 2>&1 || true
+          tail -20 natija/yuk.txt
       - name: O'rnatish va zaxira sinovi
         if: always()
         run: |

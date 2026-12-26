@@ -128,14 +128,16 @@ def _convert_with_libreoffice(input_path, output_path):
     if not executable:
         return False
     try:
-        result = subprocess.run(
-            [executable, "--headless", "--convert-to", "docx", "--outdir", os.path.dirname(output_path), input_path],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=120,
-            check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        from exams.services.office_queue import one_at_a_time
+        with one_at_a_time():
+            result = subprocess.run(
+                [executable, "--headless", "--convert-to", "docx", "--outdir", os.path.dirname(output_path), input_path],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=120,
+                check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
         return result.returncode == 0 and os.path.isfile(output_path) and os.path.getsize(output_path) > 0
     except Exception:
         return False
