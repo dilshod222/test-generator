@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ["TEST_GENERATOR_RUNTIME_DIR"] = tempfile.mkdtemp()
+os.environ["TEST_GENERATOR_RUNTIME_DIR"] = os.getenv("SINOV_PAPKA") or tempfile.mkdtemp()
 os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
 import django  # noqa: E402
 django.setup()

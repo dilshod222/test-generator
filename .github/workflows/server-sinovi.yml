@@ -39,6 +39,16 @@ jobs:
             curl -sk -o /dev/null -w 'api loginsiz %{http_code}\n' https://localhost/api/word-native/tests/
             sudo ./zaxira.sh; sudo ./zaxira.sh; sudo find zaxira -maxdepth 2
             sudo gunzip -c zaxira/20*/db.sqlite3.gz > /tmp/b.sqlite3; sqlite3 /tmp/b.sqlite3 'select count(*) from auth_user'
+            : "--- ko'chirish sinovi: 'kompyuter' va server shu mashinaning o'zi"
+            cd ..; mkdir -p kompyuter tools; docker run --rm -v "$PWD/kompyuter:/data" -e SINOV_PAPKA=/data sayt python deploy/pdf_sinovi.py /tmp/n | tail -1 | cut -c1-80
+            sudo cp kompyuter/data/db.sqlite3 .; sudo cp -r kompyuter/media .; sudo chown -R "$USER" db.sqlite3 media tools
+            sudo ln -s "$PWD" /opt/test-generator; ssh-keygen -qt ed25519 -N '' -f ~/.ssh/test_generator; cat ~/.ssh/test_generator.pub >> ~/.ssh/authorized_keys
+            chmod 600 ~/.ssh/authorized_keys; chmod 755 ~; sudo systemctl start ssh; ssh-keyscan localhost >> ~/.ssh/known_hosts 2>/dev/null
+            python3 deploy/kochirish.py nusxa "$USER@localhost"
+            python3 deploy/kochirish.py yakun "$USER@localhost"; ls tools; cd deploy
+            sudo sqlite3 data/data/db.sqlite3 'select count(*) from exams_wordnativevariant'; sudo find data/media -type f | wc -l
+            sudo ./zaxira.sh; sudo find zaxira -maxdepth 2
+            (cd ..; python3 deploy/kochirish.py qaytish "$USER@localhost"; ls tools); sudo docker compose up -d --wait 2>&1 | tail -2
             sudo systemctl restart docker; sleep 45
             curl -sk -o /dev/null -w 'docker qayta yongandan keyin %{http_code}\n' https://localhost/accounts/login/
             sudo docker compose ps; sudo docker stats --no-stream

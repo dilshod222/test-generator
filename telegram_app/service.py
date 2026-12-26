@@ -7,6 +7,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
+from django.conf import settings
+
 
 def account_id(telegram_id):
     """Telegram hisobiga bog'langan faol sayt hisobi yoki None."""
@@ -51,10 +53,22 @@ def verified_user(raw):
     return user_id
 
 
+def _reading_token():
+    """Localhostda token muhitda yo'q. Faylni o'qib olish uchun .env.server'dagisi yetadi, xabar yuborilmaydi."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    if not token and settings.DEBUG:
+        try:
+            lines = (settings.BASE_DIR / ".env.server").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return ""
+        token = next((line.split("=", 1)[1].strip() for line in lines if line.startswith("TELEGRAM_BOT_TOKEN=")), "")
+    return token
+
+
 def download_file(file_id):
     """Bot yuborgan faylni Telegramdan qaytarib oladi (20 MB gacha)."""
-    path = bot_call("getFile", {"file_id": file_id}).get("file_path", "")
-    token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    token = _reading_token()
+    path = bot_call("getFile", {"file_id": file_id}, token=token).get("file_path", "")
     try:
         with urllib.request.urlopen(f"https://api.telegram.org/file/bot{token}/{urllib.parse.quote(path)}", timeout=60) as response:
             return response.read()
@@ -73,8 +87,8 @@ def resolve(host):
         return None
 
 
-def bot_call(method, payload=None, document=None):
-    token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+def bot_call(method, payload=None, document=None, token=None):
+    token = token or os.getenv("TELEGRAM_BOT_TOKEN", "")
     if not token:
         raise ValueError("Telegram bot tokeni sozlanmagan.")
     url = f"https://api.telegram.org/bot{token}/{method}"

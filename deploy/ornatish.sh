@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 [ -f .env ] || { echo "Avval deploy/.env faylini to'ldiring (namuna: env.namuna)"; exit 1; }
 chmod 600 .env
 apt-get update -q
-apt-get install -yq docker.io docker-compose-v2 docker-buildx rsync sqlite3 unattended-upgrades
+apt-get install -yq rsync sqlite3 unattended-upgrades
+docker compose version >/dev/null 2>&1 || apt-get install -yq docker.io docker-compose-v2 docker-buildx
 systemctl enable --now docker
 # Oracle Ubuntu'sida 22-portdan boshqasi server ichida ham yopiq turadi.
 for port in 80 443; do
@@ -14,6 +15,7 @@ done
 iptables -C INPUT -p udp --dport 443 -j ACCEPT 2>/dev/null || iptables -I INPUT -p udp --dport 443 -j ACCEPT
 command -v netfilter-persistent >/dev/null && netfilter-persistent save
 mkdir -p data/data data/media zaxira caddy
+chmod 700 data zaxira; chmod +x zaxira.sh
 echo "30 22 * * * root $PWD/zaxira.sh >> $PWD/zaxira/jurnal.txt 2>&1" > /etc/cron.d/test-generator-zaxira  # 03:30 Toshkent
 docker compose up -d --build --wait
 docker compose ps
