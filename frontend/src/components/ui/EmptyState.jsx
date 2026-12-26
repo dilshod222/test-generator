@@ -1,5 +1,6 @@
-import { Button, Card, Stack, Text, ThemeIcon, Title } from "@mantine/core";
-import { IconFileText } from "@tabler/icons-react";
+import { Button, Card, Stack, Text, Title } from "@mantine/core";
+
+import { BubbleRow } from "./Bubbles";
 
 export default function EmptyState({
   title,
@@ -8,26 +9,21 @@ export default function EmptyState({
   onButtonClick,
 }) {
   return (
-    <Card className="glass-card" radius="xl" p="xl">
-      <Stack align="center" py="xl">
-        <ThemeIcon
-          size={72}
-          radius="xl"
-          variant="gradient"
-          gradient={{ from: "blue", to: "cyan" }}
-        >
-          <IconFileText size={38} />
-        </ThemeIcon>
+    <Card className="glass-card empty-state" radius="xl" p="xl">
+      <Stack align="center" py="xl" gap="lg">
+        <BubbleRow filledIndex={2} size={40} />
 
-        <Stack gap={4} align="center">
-          <Title order={3}>{title}</Title>
-          <Text c="dimmed" ta="center" maw={520}>
+        <Stack gap={6} align="center">
+          <Title order={3} ta="center">
+            {title}
+          </Title>
+          <Text c="dimmed" ta="center" maw={480}>
             {description}
           </Text>
         </Stack>
 
         {buttonLabel ? (
-          <Button mt="sm" radius="xl" onClick={onButtonClick}>
+          <Button size="md" radius="xl" onClick={onButtonClick}>
             {buttonLabel}
           </Button>
         ) : null}

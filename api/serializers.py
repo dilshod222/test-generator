@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from exams.services.answer_policy import is_full_credit, answer_is_correct
 
 from exams.models import (
     WordNativeTest,
@@ -37,7 +38,10 @@ def build_question_details(result):
     details = []
 
     total_questions = result.total_questions or 0
-    detected_answers = result.detected_answers or {}
+    raw_detected_answers = result.detected_answers or {}
+    manual_corrections = result.manual_answer_corrections or {}
+    detected_answers = dict(raw_detected_answers)
+    detected_answers.update(manual_corrections)
 
     answer_key = {}
 
@@ -59,7 +63,10 @@ def build_question_details(result):
             answer_key.get(question_key, "-")
         )
 
-        if question_number in multiple_questions or student_answer == "MULTIPLE":
+        if is_full_credit(correct_answer):
+            status = "correct"
+            status_label = "Hammaga 1 ball"
+        elif question_number in multiple_questions or student_answer == "MULTIPLE":
             status = "multiple"
             status_label = "2 ta javob"
         elif question_number in blank_questions or student_answer == "BLANK":
@@ -68,7 +75,7 @@ def build_question_details(result):
         elif question_number in wrong_questions:
             status = "wrong"
             status_label = "Noto'g'ri"
-        elif correct_answer != "-" and student_answer == correct_answer:
+        elif answer_is_correct(student_answer, correct_answer):
             status = "correct"
             status_label = "To'g'ri"
         else:
@@ -82,6 +89,8 @@ def build_question_details(result):
                 "correct_answer": correct_answer,
                 "status": status,
                 "status_label": status_label,
+                "manually_corrected": question_key in manual_corrections,
+                "detected_answer": normalize_answer_value(raw_detected_answers.get(question_key, "BLANK")),
             }
         )
 
@@ -144,6 +153,22 @@ def build_result_summary(result):
 
 class WordNativeTestSerializer(serializers.ModelSerializer):
     variants_count = serializers.SerializerMethodField()
+    answers_ready = serializers.SerializerMethodField()
+    requires_answer_source = serializers.SerializerMethodField()
+    monitoring_title = serializers.SerializerMethodField()
+
+    def get_answers_ready(self, obj):
+        from exams.services.word_answer_keys import test_key_ready
+        return test_key_ready(obj)
+
+    def get_requires_answer_source(self, obj):
+        return any(
+            str(item.get("file", "")).startswith("Variant ")
+            for item in (obj.source_questions or {}).values()
+        )
+
+    def get_monitoring_title(self, obj):
+        return obj.monitoring.title if obj.monitoring_id else ""
 
     class Meta:
         model = WordNativeTest

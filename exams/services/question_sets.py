@@ -1,6 +1,6 @@
 import random
 
-from .models import GeneratedTest, TestVariant, VariantQuestion
+from exams.models import GeneratedTest, TestVariant, VariantQuestion
 
 
 def populate_generated_test(generated_test, question_set, variant_count, shuffle_options=True):

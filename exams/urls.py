@@ -2,7 +2,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from . import views
-from . import word_native_views
+from exams.web_views import word_native as word_native_views
 
 urlpatterns = [
     # =========================================================

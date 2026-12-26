@@ -174,7 +174,19 @@ class VariantQuestion(models.Model):
         return f"{self.variant} - Question {self.order}"
 
 
+class WordNativeMonitoring(models.Model):
+    title = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "title"]
+
+    def __str__(self):
+        return self.title
+
+
 class WordNativeTest(models.Model):
+    source_questions = models.JSONField(default=dict, blank=True, editable=False)
     SUBJECT_CHOICES = [
         ("math", "Matematika"),
         ("english", "Ingliz tili"),
@@ -184,6 +196,14 @@ class WordNativeTest(models.Model):
     ]
 
     title = models.CharField(max_length=255)
+
+    monitoring = models.ForeignKey(
+        WordNativeMonitoring,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="tests",
+    )
 
     subject = models.CharField(
         max_length=50,
@@ -220,6 +240,18 @@ class WordNativeVariant(models.Model):
     )
 
     variant_number = models.PositiveIntegerField()
+
+    student_id_number = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        help_text="O‘quvchi ID raqami. Javob varaqasida 4 xonali blokda belgilanadi.",
+    )
+
+    student_full_name = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="Familiya va ism. Masalan: Karimov Ali.",
+    )
 
     docx_file = models.FileField(
         upload_to="word_native/variants/",
@@ -285,9 +317,16 @@ class WordNativeScanResult(models.Model):
 
     file_name = models.CharField(max_length=255)
 
+    student_first_name = models.CharField(max_length=100, blank=True, default="")
+    student_family_name = models.CharField(max_length=100, blank=True, default="")
+
+    student_name_needs_review = models.BooleanField(default=True)
+
     detected_variant_number = models.PositiveIntegerField(blank=True, null=True)
+    detected_id_number = models.PositiveIntegerField(blank=True, null=True)
 
     detected_answers = models.JSONField(default=dict)
+    manual_answer_corrections = models.JSONField(default=dict, blank=True)
 
     total_questions = models.PositiveIntegerField(default=0)
     correct_count = models.PositiveIntegerField(default=0)
@@ -317,7 +356,9 @@ class WordNativeScanResult(models.Model):
     def __str__(self):
         return f"{self.file_name} - {self.correct_count}/{self.total_questions}"
 
+
 class StoredProjectFile(models.Model):
+    """Serverda Word fayllarini doimiy bazada saqlash uchun."""
     name = models.CharField(max_length=500, primary_key=True)
     data = models.BinaryField()
     updated_at = models.DateTimeField(auto_now=True)

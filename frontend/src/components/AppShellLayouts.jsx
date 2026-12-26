@@ -1,67 +1,104 @@
+import { useEffect, useState } from "react";
+import { Box } from "@mantine/core";
 import {
-  Box,
-  Button,
-  Container,
-  Group,
-  Paper,
-  Stack,
-  Text,
-  ThemeIcon,
-  Title,
-} from "@mantine/core";
-import { IconChecks, IconDashboard, IconFileTypeDocx } from "@tabler/icons-react";
-import { useNavigate } from "react-router-dom";
+  IconChevronLeft,
+  IconChevronRight,
+  IconDashboard,
+  IconFileDescription,
+} from "@tabler/icons-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+
+import { BubbleRow, LogoMark, Wordmark } from "./ui/Bubbles";
+
+const navItems = [
+  {
+    to: "/dashboard",
+    label: "Testlar",
+    icon: IconDashboard,
+    isActive: (path) => path.startsWith("/dashboard") || path.startsWith("/word-native"),
+  },
+  {
+    to: "/title-page/create",
+    label: "Titul varaq",
+    icon: IconFileDescription,
+    isActive: (path) =>
+      path.startsWith("/title-page") || path.startsWith("/answer-sheet"),
+  },
+];
+
+const STORAGE_KEY = "sidebar-collapsed";
 
 export default function AppShellLayouts({ children }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, collapsed ? "1" : "0");
+    } catch {
+      // saqlab bo'lmasa ham ilova ishlayveradi
+    }
+  }, [collapsed]);
 
   return (
-    <Box className="app-background">
-      <Container size="xl" py="xl">
-        <Stack gap="xl">
-          <Paper className="hero-card fade-in-up" radius="xl" p="xl">
-            <Group justify="space-between" align="center">
-              <Group
-                gap="md"
-                className="brand-link"
-                onClick={() => navigate("/dashboard")}
-              >
-                <ThemeIcon
-                  size={58}
-                  radius="xl"
-                  variant="gradient"
-                  gradient={{ from: "blue", to: "cyan" }}
-                >
-                  <IconChecks size={32} />
-                </ThemeIcon>
+    <Box className="shell" data-collapsed={collapsed}>
+      <aside className="sidebar">
+        <button
+          type="button"
+          className="sidebar__toggle"
+          onClick={() => setCollapsed((value) => !value)}
+          aria-label={collapsed ? "Panelni ochish" : "Panelni yopish"}
+          aria-expanded={!collapsed}
+        >
+          {collapsed ? <IconChevronRight size={18} /> : <IconChevronLeft size={18} />}
+        </button>
 
-                <Box>
-                  <Title order={1}>Test Generator</Title>
-                  <Text c="dimmed">
-                    Word testlar, random variantlar va avtomatik tekshiruv
-                  </Text>
-                </Box>
-              </Group>
+        <button
+          type="button"
+          className="brand-link"
+          onClick={() => navigate("/dashboard")}
+          aria-label="Test Generator, bosh sahifa"
+        >
+          <LogoMark size={48} />
+          <span className="brand__name">
+            <Wordmark />
+          </span>
+        </button>
 
-              <Group>
-                <Button
-                  variant="light"
-                  leftSection={<IconDashboard size={18} />}
-                  onClick={() => navigate("/dashboard")}
-                >
-                  Dashboard
-                </Button>
+        <nav className="sidenav" aria-label="Asosiy menyu">
+          {navItems.map(({ to, label, icon: Icon, isActive }) => (
+            <Link
+              key={to}
+              to={to}
+              className="sidenav__link"
+              data-active={isActive(pathname)}
+              title={label}
+            >
+              <Icon size={22} />
+              <span>{label}</span>
+            </Link>
+          ))}
+        </nav>
 
-                <ThemeIcon size={44} radius="xl" variant="light">
-                  <IconFileTypeDocx size={24} />
-                </ThemeIcon>
-              </Group>
-            </Group>
-          </Paper>
+        <div className="sidebar__foot">
+          <BubbleRow className="bubble-cycle" size={28} />
+          <p>Word test, random variant, skaner bilan tekshiruv.</p>
+        </div>
+      </aside>
 
+      <main className="main">
+        <div key={pathname} className="page-enter">
           {children}
-        </Stack>
-      </Container>
+        </div>
+      </main>
     </Box>
   );
 }

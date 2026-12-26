@@ -1,10 +1,37 @@
 import axios from "axios";
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "/api";
+function getApiBaseUrl() {
+  const envUrl = import.meta.env.VITE_API_BASE_URL;
+
+  if (envUrl) {
+    return envUrl;
+  }
+
+  if (typeof window !== "undefined" && window.location.protocol.startsWith("http")) {
+    const { hostname, port, protocol, origin } = window.location;
+    const isThisComputer = hostname === "localhost" || hostname === "127.0.0.1";
+
+    // Kompyuterning o'zida — eski xatti-harakat (desktop ilova ham shunday ishlaydi).
+    if (!isThisComputer) {
+      // Telefon Wi-Fi orqali kompyuterga kirganda (http://192.168.x.x:5173):
+      // API o'sha kompyuterning 8000-portida. 127.0.0.1 telefonning o'zini bildirardi.
+      if (port === "5173") {
+        return `${protocol}//${hostname}:8000/api`;
+      }
+
+      // Serverda frontend va API bitta domenda: https://sayt.uz/api
+      return `${origin}/api`;
+    }
+  }
+
+  return "http://127.0.0.1:8000/api";
+}
+
+export const API_BASE_URL = getApiBaseUrl();
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 120000,
 });
 
 export function apiUrl(path) {
@@ -16,8 +43,7 @@ export function apiUrl(path) {
     return path;
   }
 
-  const cleanBase = API_BASE_URL.replace(/\/$/, "");
-  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
 
-  return `${cleanBase}${cleanPath}`;
+  return `${API_BASE_URL}${normalizedPath}`;
 }

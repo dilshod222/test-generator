@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import WordNativeTest
+from exams.models import WordNativeTest
 
 
 class WordNativeImportForm(forms.Form):
@@ -61,10 +61,10 @@ class WordNativeImportForm(forms.Form):
 
     word_file = forms.FileField(
         label="Word fayl",
-        help_text=".docx formatdagi jadvalni yuklang",
+        help_text=".doc yoki .docx formatdagi jadvalni yuklang",
         widget=forms.ClearableFileInput(attrs={
             "class": "form-control",
-            "accept": ".docx",
+            "accept": ".doc,.docx",
         })
     )
 

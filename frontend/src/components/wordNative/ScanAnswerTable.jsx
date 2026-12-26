@@ -1,3 +1,4 @@
+import { formatAnswerKey } from "../../utils/answerKey";
 import { useState } from "react";
 import {
   Badge,
@@ -131,7 +132,7 @@ function QuestionDetailsTable({ details = [] }) {
 
               <Table.Td>
                 <Badge color="green" variant="light">
-                  {item.correct_answer || "-"}
+                  {formatAnswerKey(item.correct_answer)}
                 </Badge>
               </Table.Td>
 
@@ -190,7 +191,7 @@ function AnswerComparisonBlock({ result }) {
                 key={`correct-${item.question_number}`}
                 color="blue"
               >
-                {item.question_number}-{item.correct_answer || "-"}
+                {item.question_number}-{formatAnswerKey(item.correct_answer)}
               </AnswerChip>
             ))}
           </Group>

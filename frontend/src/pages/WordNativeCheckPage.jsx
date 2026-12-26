@@ -1,26 +1,31 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Alert, Box, Button, Group, Stack, Text, Title } from "@mantine/core";
+import { Alert, Box, Button, Group, Menu, Stack, Text, Title } from "@mantine/core";
 import {
   IconAlertCircle,
   IconArrowLeft,
+  IconChartBar,
   IconFileTypeDocx,
+  IconFileTypePdf,
 } from "@tabler/icons-react";
 
 import { apiUrl } from "../api/client";
-import { checkNativeTest } from "../api/wordNativeApi";
+import { checkNativeTest, correctNativeScanAnswer, getScanSession } from "../api/wordNativeApi";
+import { compressImageFiles } from "../utils/imageCompress";
 import CheckUploadPanel from "../components/wordNative/CheckUploadPanel";
 import ErrorState from "../components/ui/ErrorState";
 import ScanResultsTable from "../components/wordNative/ScanResultsTable";
 import ScanSessionSummary from "../components/wordNative/ScanSessionSummary";
 import { useToast } from "../components/ui/ToastProvider";
+import DashboardBreadcrumbs from "../components/ui/DashboardBreadcrumbs";
 
 export default function WordNativeCheckPage() {
   const navigate = useNavigate();
   const { testId } = useParams();
   const { showToast } = useToast();
 
-  const [scanFile, setScanFile] = useState(null);
+  const [scanFiles, setScanFiles] = useState([]);
+  const [progress, setProgress] = useState(null);
   const [fillThreshold, setFillThreshold] = useState(0.28);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -29,21 +34,32 @@ export default function WordNativeCheckPage() {
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (!scanFile) {
-      setErrorMessage("Tekshirish uchun scan fayl yuklang.");
+    if (!scanFiles.length) {
+      setErrorMessage("Tekshirish uchun varaqni suratga oling yoki fayl tanlang.");
       return;
     }
-
-    const formData = new FormData();
-    formData.append("scan_file", scanFile);
-    formData.append("fill_threshold", String(fillThreshold || 0.28));
 
     try {
       setSubmitting(true);
       setErrorMessage("");
 
-      const data = await checkNativeTest(testId, formData);
+      // 1) Telefonda rasmlarni kichraytiramiz — yuklash bir necha baravar tezlashadi.
+      setProgress({ stage: "compress", done: 0, total: scanFiles.length });
+      const prepared = await compressImageFiles(scanFiles, (done, total) =>
+        setProgress({ stage: "compress", done, total }),
+      );
+
+      const formData = new FormData();
+      prepared.forEach((file) => formData.append("scan_file", file, file.name));
+      formData.append("fill_threshold", String(fillThreshold || 0.28));
+
+      // 2) Yuborish va 3) serverda tekshirish.
+      setProgress({ stage: "upload", percent: 0 });
+      const data = await checkNativeTest(testId, formData, (percent) =>
+        setProgress(percent >= 100 ? { stage: "check" } : { stage: "upload", percent }),
+      );
       setScanSession(data);
+      setScanFiles([]);
 
       showToast({
         type: "success",
@@ -67,14 +83,54 @@ export default function WordNativeCheckPage() {
       });
     } finally {
       setSubmitting(false);
+      setProgress(null);
     }
   }
 
   const results = scanSession?.results || [];
+  const resultsRef = useRef(null);
+
+  // Telefonda natija pastda qolib ketmasin — tekshiruvdan keyin unga o'tamiz.
+  useEffect(() => {
+    if (scanSession?.id && resultsRef.current) {
+      resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [scanSession?.id]);
+
+  function handleNameSaved(updated) {
+    setScanSession((session) => ({
+      ...session,
+      results: session.results.map((result) => result.id === updated.id ? { ...updated, student_name_preview: result.student_name_preview } : result),
+    }));
+  }
+
+  async function handleCorrectAnswer(result, questionNumber, answer) {
+    try {
+      await correctNativeScanAnswer(result.id, questionNumber, answer);
+      const refreshed = await getScanSession(scanSession.id);
+      setScanSession((previous) => ({
+        ...refreshed,
+        results: refreshed.results.map((row) => ({
+          ...row,
+          student_name_preview: previous?.results.find((item) => item.id === row.id)?.student_name_preview,
+        })),
+      }));
+      showToast({
+        type: "success",
+        title: "Javob yangilandi",
+        message: `${questionNumber}-savol va o‘quvchi natijasi qayta hisoblandi.`,
+        duration: 3500,
+      });
+    } catch (error) {
+      const message = error?.response?.data?.detail || error?.message || "Javobni saqlashda xatolik yuz berdi.";
+      showToast({ type: "error", title: "Javob saqlanmadi", message, duration: 6000 });
+    }
+  }
 
   return (
     <Stack gap="lg">
-      <Group justify="space-between" align="flex-start">
+      <DashboardBreadcrumbs testId={testId} current="Variant tekshirish" />
+      <Group justify="space-between" align="flex-start" gap="sm">
         <Box>
           <Button
             variant="subtle"
@@ -93,24 +149,68 @@ export default function WordNativeCheckPage() {
         </Box>
 
         {scanSession?.id ? (
-          <Button
-            variant="light"
-            radius="xl"
-            leftSection={<IconFileTypeDocx size={18} />}
-            component="a"
-            href={apiUrl(`/word-native/check-sessions/${scanSession.id}/docx/`)}
-            target="_blank"
-          >
-            Natijani DOCX yuklash
-          </Button>
+          <Group gap="sm">
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <Button variant="light" radius="xl" leftSection={<IconFileTypeDocx size={18} />}>
+                  Natijani yuklash
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  component="a"
+                  href={apiUrl(`/word-native/check-sessions/${scanSession.id}/docx/`)}
+                  target="_blank"
+                  leftSection={<IconFileTypeDocx size={16} />}
+                >
+                  Word (.docx)
+                </Menu.Item>
+                <Menu.Item
+                  component="a"
+                  href={apiUrl(`/word-native/check-sessions/${scanSession.id}/pdf/`)}
+                  target="_blank"
+                  leftSection={<IconFileTypePdf size={16} />}
+                >
+                  PDF (.pdf)
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <Button variant="light" color="orange" radius="xl" leftSection={<IconChartBar size={18} />}>
+                  Eng kam ishlangan savollar
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  component="a"
+                  href={apiUrl(`/word-native/check-sessions/${scanSession.id}/least-worked/docx/`)}
+                  target="_blank"
+                  leftSection={<IconFileTypeDocx size={16} />}
+                >
+                  Word (.docx)
+                </Menu.Item>
+                <Menu.Item
+                  component="a"
+                  href={apiUrl(`/word-native/check-sessions/${scanSession.id}/least-worked/pdf/`)}
+                  target="_blank"
+                  leftSection={<IconFileTypePdf size={16} />}
+                >
+                  PDF (.pdf)
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
         ) : null}
       </Group>
 
       <CheckUploadPanel
-        scanFile={scanFile}
+        scanFiles={scanFiles}
         fillThreshold={fillThreshold}
         submitting={submitting}
-        onFileChange={setScanFile}
+        progress={progress}
+        onFilesChange={setScanFiles}
         onThresholdChange={setFillThreshold}
         onSubmit={handleSubmit}
       />
@@ -118,7 +218,7 @@ export default function WordNativeCheckPage() {
       <ErrorState message={errorMessage} />
 
       {scanSession ? (
-        <Stack gap="lg">
+        <Stack gap="lg" ref={resultsRef} style={{ scrollMarginTop: 16 }}>
           <ScanSessionSummary results={results} />
 
           {results.length === 0 ? (
@@ -126,7 +226,7 @@ export default function WordNativeCheckPage() {
               Tekshiruv natijasi bo‘sh qaytdi.
             </Alert>
           ) : (
-            <ScanResultsTable results={results} />
+            <ScanResultsTable results={results} onCorrectAnswerChange={handleCorrectAnswer} onNameSaved={handleNameSaved} />
           )}
         </Stack>
       ) : null}

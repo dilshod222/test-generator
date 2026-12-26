@@ -3,6 +3,12 @@
 from django.db import migrations, models
 
 
+def ensure_storage_table(apps, schema_editor):
+    model = apps.get_model('exams', 'StoredProjectFile')
+    if model._meta.db_table not in schema_editor.connection.introspection.table_names():
+        schema_editor.create_model(model)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -10,12 +16,16 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.CreateModel(
-            name='StoredProjectFile',
-            fields=[
-                ('name', models.CharField(max_length=500, primary_key=True, serialize=False)),
-                ('data', models.BinaryField()),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-            ],
+        migrations.SeparateDatabaseAndState(
+            state_operations=[migrations.CreateModel(
+                name='StoredProjectFile',
+                fields=[
+                    ('name', models.CharField(max_length=500, primary_key=True, serialize=False)),
+                    ('data', models.BinaryField()),
+                    ('updated_at', models.DateTimeField(auto_now=True)),
+                ],
+            )],
+            database_operations=[],
         ),
+        migrations.RunPython(ensure_storage_table, migrations.RunPython.noop),
     ]

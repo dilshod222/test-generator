@@ -37,26 +37,15 @@ def webhook(request):
         return error("Ruxsat yo‘q.", 403)
     try:
         update = json.loads(request.body)
-        message = update.get("message", {})
-        chat = message.get("chat", {})
-        if chat.get("type") == "private" and message.get("text", "").startswith("/start"):
-            allowed = {x.strip() for x in os.getenv("TELEGRAM_ALLOWED_IDS", "").split(",")}
-            chat_id = chat.get("id")
-            if str(chat_id) not in allowed:
-                bot_call("sendMessage", {"chat_id": chat_id, "text": f"Bu hisobga ruxsat berilmagan. Telegram ID raqamingiz: {chat_id}"})
-            else:
-                url = os.getenv("TELEGRAM_WEBAPP_URL") or os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/") + "/telegram/app/"
-                if not url.startswith("https://"):
-                    return error("Mini ilova manzili sozlanmagan.", 503)
-                bot_call("sendMessage", {"chat_id": chat_id, "text": "Test Generator platformasini oching.",
-                    "reply_markup": {"inline_keyboard": [[{"text": "Test tuzish platformasi", "web_app": {"url": url}}]]}})
+        from .chat import handle
+        handle(update)
     except (ValueError, TypeError):
         return error("Telegram so‘rovi bajarilmadi.", 503)
     return JsonResponse({"ok": True})
 
 
 def parse_upload(request):
-    from exams.word_native_views import parse_native_questions_from_docx
+    from exams.web_views.word_native import parse_native_questions_from_docx
     upload = request.FILES.get("file")
     if not upload or upload.size > 12 * 1024 * 1024:
         raise ValueError("12 MB gacha Word yoki PDF fayl tanlang.")
@@ -68,7 +57,7 @@ def parse_upload(request):
         with path.open("wb") as target:
             for chunk in upload.chunks():
                 target.write(chunk)
-        questions = parse_native_questions_from_docx(path, allow_missing_answers=True)
+        questions = parse_native_questions_from_docx(path)
         # DOCX kataklari fayl yopilgach ham xotirada qoladi.
     if not questions:
         raise ValueError("Savollar topilmadi.")
@@ -98,8 +87,9 @@ def generate(request):
     except (ValueError, TypeError, KeyError):
         return error("Telegram orqali ruxsat berilmagan.", 403)
     try:
-        from exams.word_native_views import build_variant_docx, build_answer_keys_excel
-        from .generation import build_test_bank_question_sets, convert_docx_items_to_pdf_bytes
+        from exams.web_views.word_native import build_variant_docx, build_answer_keys_excel
+        from exams.api_views.word_native_generation import build_test_bank_question_sets
+        from exams.services.word_native_zip_builder import convert_docx_items_to_pdf_bytes
         title = request.POST.get("title", "").strip()[:160]
         count = int(request.POST.get("variants", "1"))
         size = int(request.POST.get("count", "0"))
@@ -165,7 +155,7 @@ def check(request):
             image = request.FILES["image"]
             if image.size > 12 * 1024 * 1024:
                 raise ValueError("Rasm 12 MB dan oshmasin.")
-            from exams.word_native_omr import process_answer_sheet_image_bytes
+            from exams.services.word_native_omr import process_answer_sheet_image_bytes
             size = len(next(iter(mapping.values())))
             result = process_answer_sheet_image_bytes(image.read(), size)
             if result.get("quality_warning"):

@@ -19,8 +19,8 @@ export default function WordFileGuide() {
       withBorder
       style={{
         background:
-          "linear-gradient(135deg, rgba(239,246,255,0.95) 0%, rgba(248,250,252,1) 100%)",
-        borderColor: "#dbeafe",
+          "#ffffff",
+        borderColor: "var(--line)",
       }}
     >
       <Group align="flex-start" mb="md">
@@ -34,7 +34,7 @@ export default function WordFileGuide() {
           </Text>
 
           <Text size="sm" c="dimmed" mt={4}>
-            Fayl <b>.docx</b> formatda bo‘lishi kerak. Savollar Word ichida{" "}
+            Fayl <b>.doc</b> yoki <b>.docx</b> formatda bo‘lishi mumkin. Savollar Word ichida{" "}
             <b>jadval ko‘rinishida</b> beriladi.
           </Text>
         </Box>
@@ -93,8 +93,8 @@ export default function WordFileGuide() {
         p="md"
         style={{
           borderRadius: "16px",
-          background: "#f8fafc",
-          border: "1px dashed #cbd5e1",
+          background: "var(--paper)",
+          border: "1px dashed rgba(27, 31, 46, 0.3)",
         }}
       >
         <Text fw={700} size="sm" mb={6}>

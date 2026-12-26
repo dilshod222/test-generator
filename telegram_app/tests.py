@@ -48,6 +48,18 @@ class MiniAppTests(TestCase):
             authenticated_user(signed_data(456))
         self.assertEqual(self.client.post("/telegram/tests/").status_code, 403)
 
+    @patch("telegram_app.chat.bot_call")
+    def test_chat_menu_and_file_button(self, bot):
+        from .chat import handle
+        message = {"chat": {"id": 123, "type": "private"},
+                   "from": {"id": 123}, "text": "/start"}
+        handle({"message": message})
+        self.assertEqual(bot.call_args.args[1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "create")
+        handle({"callback_query": {"id": "test", "from": {"id": 123},
+                                  "message": message, "data": "create"}})
+        from .models import ChatState
+        self.assertEqual(ChatState.objects.get(owner_id=123).data["step"], "file")
+
     @patch("telegram_app.views.bot_call")
     def test_generate_and_check(self, send):
         response = self.client.post("/telegram/generate/", {

@@ -1,8 +1,16 @@
+import StudentNameEditor, { StudentNameButton } from "./StudentNameEditor";
+import { useState } from "react";
+import { useMediaQuery } from "@mantine/hooks";
+import { formatAnswerKey } from "../../utils/answerKey";
 import {
   Badge,
+  Button,
+  Collapse,
+  Divider,
   Box,
   Card,
   Group,
+  Menu,
   ScrollArea,
   Stack,
   Table,
@@ -19,6 +27,20 @@ import {
 
 function getVariantNumber(result) {
   return result.variant_number || result.detected_variant_number || "-";
+}
+
+function getIdNumber(result) {
+  const rawId =
+    result.detected_id_number ||
+    result.student_id_number ||
+    result.variant?.student_id_number ||
+    null;
+
+  if (!rawId) {
+    return "-";
+  }
+
+  return String(rawId).padStart(4, "0");
 }
 
 function getScoreText(result) {
@@ -45,6 +67,7 @@ function normalizeAnswer(value) {
 }
 
 function getAnswerColor(item) {
+  if (item.status === "correct") return "green";
   const answer = normalizeAnswer(item.student_answer);
 
   if (answer === "BLANK" || answer === "MULTIPLE") {
@@ -151,7 +174,7 @@ function ScoreBadge({ result }) {
   );
 }
 
-function StudentAnswerChips({ result }) {
+function StudentAnswerChips({ result, onCorrectAnswerChange }) {
   const answers = getStudentAnswers(result);
 
   if (!answers.length) {
@@ -168,20 +191,43 @@ function StudentAnswerChips({ result }) {
         const answer = normalizeAnswer(item.student_answer);
         const isSpecial = answer === "BLANK" || answer === "MULTIPLE";
 
+        const choices = [
+          ["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"],
+          ["BLANK", "Bo‘sh"], ["MULTIPLE", "Bir nechta"],
+        ];
+
         return (
-          <Badge
-            key={`${result.id || result.file_name}-student-${item.question_number}`}
-            color={getAnswerColor(item)}
-            variant={isSpecial ? "filled" : "light"}
-            radius="xl"
-            size="md"
-            style={{
-              textTransform: "none",
-              fontWeight: 800,
-            }}
-          >
-            {item.question_number}-{answer}
-          </Badge>
+          <Menu key={`${result.id || result.file_name}-student-${item.question_number}`} position="bottom-start" withinPortal>
+            <Menu.Target>
+              <Badge
+                component="button"
+                type="button"
+                color={getAnswerColor(item)}
+                variant={isSpecial ? "filled" : "light"}
+                radius="xl"
+                size="md"
+                title={item.manually_corrected ? "Qo‘lda tuzatilgan. O‘zgartirish uchun bosing." : "Javobni tuzatish uchun bosing."}
+                style={{ cursor: "pointer", textTransform: "none", fontWeight: 800 }}
+              >
+                {item.question_number}-{answer}{item.manually_corrected ? " ✎" : ""}
+              </Badge>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>{item.question_number}-savol javobini tuzatish</Menu.Label>
+              {choices.map(([value, label]) => (
+                <Menu.Item
+                  key={value}
+                  disabled={answer === value}
+                  onClick={() => onCorrectAnswerChange?.(result, item.question_number, value)}
+                >
+                  {label}
+                </Menu.Item>
+              ))}
+              {item.manually_corrected ? (
+                <Menu.Item onClick={() => onCorrectAnswerChange?.(result, item.question_number, "AUTO")}>Skan javobini tiklash</Menu.Item>
+              ) : null}
+            </Menu.Dropdown>
+          </Menu>
         );
       })}
     </Group>
@@ -213,14 +259,14 @@ function CorrectAnswerChips({ result }) {
             fontWeight: 800,
           }}
         >
-          {item.question_number}-{normalizeAnswer(item.correct_answer)}
+          {item.question_number}-{formatAnswerKey(item.correct_answer)}
         </Badge>
       ))}
     </Group>
   );
 }
 
-function ResultRow({ result }) {
+function ResultRow({ result, onCorrectAnswerChange, onEditName }) {
   const isOk = result.status === "ok";
 
   return (
@@ -230,16 +276,14 @@ function ResultRow({ result }) {
           <ResultStatusIcon result={result} />
 
           <Box>
-            <Text fw={900}>{result.file_name || "Scan fayl"}</Text>
+            <StudentNameButton result={result} onEdit={onEditName} />
 
             {result.error_message ? (
               <Text size="xs" c="red" mt={3}>
                 {result.error_message}
               </Text>
             ) : (
-              <Text size="xs" c="dimmed" mt={3}>
-                Fayl muvaffaqiyatli o‘qildi
-              </Text>
+              <Text size="xs" c="dimmed" mt={3}>Tekshirildi</Text>
             )}
           </Box>
         </Group>
@@ -257,11 +301,22 @@ function ResultRow({ result }) {
       </Table.Td>
 
       <Table.Td>
+        <Badge
+          color={isOk ? "cyan" : "gray"}
+          variant="light"
+          radius="xl"
+          size="lg"
+        >
+          ID {getIdNumber(result)}
+        </Badge>
+      </Table.Td>
+
+      <Table.Td>
         <ScoreBadge result={result} />
       </Table.Td>
 
       <Table.Td>
-        <StudentAnswerChips result={result} />
+        <StudentAnswerChips result={result} onCorrectAnswerChange={onCorrectAnswerChange} />
       </Table.Td>
 
       <Table.Td>
@@ -271,9 +326,106 @@ function ResultRow({ result }) {
   );
 }
 
-export default function ScanResultsTable({ results = [] }) {
+// Telefon uchun: har bir varaq alohida karta ko'rinishida.
+function ResultCard({ result, onCorrectAnswerChange, onEditName }) {
+  const isOk = result.status === "ok";
+  const [showAnswers, setShowAnswers] = useState(false);
+
+  return (
+    <Card withBorder radius="lg" p="sm">
+      <Stack gap={8}>
+        <Group gap="sm" wrap="nowrap" align="flex-start">
+          <ResultStatusIcon result={result} />
+          <Box style={{ flex: 1, minWidth: 0 }}>
+            <StudentNameButton result={result} onEdit={onEditName} />
+            {result.error_message ? (
+              <Text size="xs" c="red" mt={2}>
+                {result.error_message}
+              </Text>
+            ) : null}
+          </Box>
+        </Group>
+
+        {isOk ? <ScoreBadge result={result} /> : null}
+
+        <Group gap={6}>
+          <Badge color={isOk ? "blue" : "gray"} variant="light" radius="xl">
+            Variant {getVariantNumber(result)}
+          </Badge>
+          <Badge color={isOk ? "cyan" : "gray"} variant="light" radius="xl">
+            ID {getIdNumber(result)}
+          </Badge>
+        </Group>
+
+        <Button
+          variant="light"
+          size="xs"
+          radius="xl"
+          onClick={() => setShowAnswers((value) => !value)}
+        >
+          {showAnswers ? "Javoblarni yashirish" : "Javoblarni ko‘rish / tuzatish"}
+        </Button>
+
+        <Collapse in={showAnswers}>
+          <Stack gap={8} pt={4}>
+            <Text size="xs" fw={700} c="dimmed">
+              O‘quvchi javoblari · tuzatish uchun bosing
+            </Text>
+            <StudentAnswerChips result={result} onCorrectAnswerChange={onCorrectAnswerChange} />
+            <Divider />
+            <Text size="xs" fw={700} c="dimmed">
+              To‘g‘ri javoblar
+            </Text>
+            <CorrectAnswerChips result={result} />
+          </Stack>
+        </Collapse>
+      </Stack>
+    </Card>
+  );
+}
+
+export default function ScanResultsTable({ results = [], onCorrectAnswerChange, onNameSaved }) {
+  const isPhone = useMediaQuery("(max-width: 760px)");
+  const [editingId, setEditingId] = useState(null);
+  const editingIndex = results.findIndex((item) => item.id === editingId);
+  const editing = results[editingIndex];
+  const nextIndex = results.findIndex((item, index) => index > editingIndex && item.student_name_needs_review);
+  const pendingIndex = results.findIndex((item) => item.student_name_needs_review);
+  const editor = editing ? (
+    <StudentNameEditor key={editing.id} result={editing} onSaved={onNameSaved}
+      position={editingIndex + 1} total={results.length} hasNext={nextIndex >= 0}
+      onClose={() => setEditingId(null)}
+      onAdvance={() => setEditingId(nextIndex >= 0 ? results[nextIndex].id : null)} />
+  ) : null;
+
+
   if (!results.length) {
     return null;
+  }
+
+  if (isPhone) {
+    return (
+      <Card className="glass-card fade-in-up" radius="xl" p="md">
+        <Stack gap="sm">
+          <Box>
+            <Title order={3}>Tekshiruv natijalari</Title>
+            <Text c="dimmed" size="sm">
+              Javobni tuzatish uchun kartani oching va belgini bosing.
+            </Text>
+          </Box>
+          {pendingIndex >= 0 && <Button onClick={() => setEditingId(results[pendingIndex].id)}>F.I.Sh.larni ketma-ket kiritish</Button>}
+          {results.map((result) => (
+            <ResultCard
+              key={result.id || result.file_name}
+              result={result}
+              onCorrectAnswerChange={onCorrectAnswerChange}
+              onEditName={setEditingId}
+            />
+          ))}
+          {editor}
+        </Stack>
+      </Card>
+    );
   }
 
   return (
@@ -283,7 +435,7 @@ export default function ScanResultsTable({ results = [] }) {
           <Box>
             <Title order={3}>Tekshiruv natijalari</Title>
             <Text c="dimmed" size="sm">
-              Fayl, variant, natija, o‘quvchi javoblari va bazadagi to‘g‘ri javoblar.
+              Javob belgisini bosing va o‘quvchi javobini qo‘lda tuzating. Natija darhol qayta hisoblanadi.
             </Text>
           </Box>
 
@@ -292,6 +444,8 @@ export default function ScanResultsTable({ results = [] }) {
           </ThemeIcon>
         </Group>
 
+        {pendingIndex >= 0 && <Button w="fit-content" onClick={() => setEditingId(results[pendingIndex].id)}>F.I.Sh.larni ketma-ket kiritish</Button>}
+        {editor}
         <ScrollArea>
           <Table
             withTableBorder
@@ -299,21 +453,22 @@ export default function ScanResultsTable({ results = [] }) {
             highlightOnHover
             verticalSpacing="lg"
             horizontalSpacing="md"
-            miw={1250}
+            miw={1360}
           >
             <Table.Thead>
               <Table.Tr>
-                <Table.Th style={{ width: 250 }}>Fayl nomi</Table.Th>
+                <Table.Th style={{ width: 250 }}>O‘quvchi</Table.Th>
                 <Table.Th style={{ width: 130 }}>Variant</Table.Th>
+                <Table.Th style={{ width: 120 }}>ID</Table.Th>
                 <Table.Th style={{ width: 190 }}>Natija</Table.Th>
-                <Table.Th>Fayldagi javoblar</Table.Th>
+                <Table.Th>O‘quvchi javoblari · tahrirlash uchun bosing</Table.Th>
                 <Table.Th>To‘g‘ri javoblar</Table.Th>
               </Table.Tr>
             </Table.Thead>
 
             <Table.Tbody>
               {results.map((result) => (
-                <ResultRow key={result.id || result.file_name} result={result} />
+                <ResultRow key={result.id || result.file_name} result={result} onCorrectAnswerChange={onCorrectAnswerChange} onEditName={setEditingId} />
               ))}
             </Table.Tbody>
           </Table>

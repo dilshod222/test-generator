@@ -162,7 +162,7 @@ STATICFILES_DIRS = []
 
 STORAGES = {
     "default": {
-        "BACKEND": ("exams.database_storage.DatabaseFileStorage" if os.getenv("DATABASE_FILE_STORAGE") == "1" else "django.core.files.storage.FileSystemStorage"),
+        "BACKEND": ("exams.services.database_storage.DatabaseFileStorage" if os.getenv("DATABASE_FILE_STORAGE") == "1" else "django.core.files.storage.FileSystemStorage"),
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
@@ -199,6 +199,10 @@ if not DEBUG:
 
 
 REST_FRAMEWORK = {
+    "URL_FORMAT_OVERRIDE": None,
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.AllowAny",
     ],
