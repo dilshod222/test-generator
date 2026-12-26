@@ -15,8 +15,9 @@ done
 iptables -C INPUT -p udp --dport 443 -j ACCEPT 2>/dev/null || iptables -I INPUT -p udp --dport 443 -j ACCEPT
 command -v netfilter-persistent >/dev/null && netfilter-persistent save
 mkdir -p data/data data/media zaxira caddy
-chmod 700 data zaxira; chmod +x zaxira.sh kuzatuvchi.sh
+chmod 700 data zaxira; chmod +x zaxira.sh kuzatuvchi.sh yangilash.sh
 echo "30 22 * * * root $PWD/zaxira.sh >> $PWD/zaxira/jurnal.txt 2>&1" > /etc/cron.d/test-generator-zaxira  # 03:30 Toshkent
 echo "* * * * * root $PWD/kuzatuvchi.sh >> $PWD/zaxira/kuzatuvchi.txt 2>&1" > /etc/cron.d/test-generator-kuzatuvchi
+echo "*/2 * * * * root $PWD/yangilash.sh >> $PWD/zaxira/yangilash.txt 2>&1" > /etc/cron.d/test-generator-yangilash
 docker compose up -d --build --wait || { ss -lntup | grep -E ":(80|443) "; exit 1; }
 docker compose ps

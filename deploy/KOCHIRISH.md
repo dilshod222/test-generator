@@ -26,6 +26,12 @@ o'quvchi ismlari kompyuterda qoladi. Kompyuterdan hech narsa o'chirilmaydi.
    egasiga Telegramda yozadi. Server butunlay o'chsa, bu xabar kelmaydi: uni tashqaridan kuzatish kerak.
 7. **Zaxira**. Serverda har kuni 03:30 da (oxirgi 7 kun). Kompyuterga: `deploy/zaxirani_olish.ps1 -Server ubuntu@IP`.
 
+## Kodni yangilash
+
+`desktop-offline-test` shoxiga yuklangan (push) kodni server o'zi o'rnatadi: `yangilash.sh` har 2 daqiqada qaraydi, yangi
+kodni alohida yig'adi, testlardan va bazaning nusxasidan o'tkazadi. Xato bo'lsa eski versiya qoladi yoki qaytariladi.
+Natija egasiga Telegramda keladi, jurnal: `deploy/zaxira/yangilash.txt`, xato matni: `deploy/zaxira/yangilash_xato.txt`.
+
 ## Orqaga qaytish
 
 `python deploy/kochirish.py qaytish ubuntu@IP`, keyin `internetga_chiqarish.bat`. Kompyuterdagi baza o'zgarmagani
