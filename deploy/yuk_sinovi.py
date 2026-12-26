@@ -57,12 +57,13 @@ def check(test, sheets):
 
 def main():
     call_command("migrate", verbosity=0)
-    first, *others = [create(10) for _ in range(3)]
+    first = create(10)
     document = fitz.open(stream=build(first), filetype="pdf")
     sheets = [document[p].get_pixmap(dpi=200).tobytes("jpeg") for p in range(2, len(document), 4)]
     print("varaqlar", len(sheets), timed("yolg'iz PDF, 10 variant", lambda: len(build(create(10)))),
           timed("yolg'iz tekshirish, 10 varaq", lambda: check(first, sheets)), flush=True)
-    jobs = [("PDF", lambda t=t: len(build(t))) for t in others] + [("tekshirish", lambda: check(first, sheets))] * 2
+    # Har safar yangi test: tayyor PDF keshdan olinmasin, konvertatsiya haqiqatan ishlasin.
+    jobs = [("yangi test va PDF", lambda: len(build(create(10))))] * 2 + [("tekshirish", lambda: check(first, sheets[:5]))] * 2
     started = time.time()
     with ThreadPoolExecutor(5) as pool:
         running = [pool.submit(timed, *job) for job in jobs]
