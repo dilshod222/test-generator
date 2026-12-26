@@ -1,0 +1,3 @@
+/usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+{"tizim": "Linux x86_64", "bet": 12, "variant": 3, "bir_variantga": 4.0, "test_soniya": 1.4, "pdf_soniya": 1.9, "online_savol_soniya": 1.4, "shriftlar": ["BAAAAA+Caladea-Bold", "CAAAAA+Caladea-Bold", "DAAAAA+Caladea-Bold", "EAAAAA+Caladea-Regular", "FAAAAA+LiberationSerif", "FAAAAA+OpenSymbol", "GAAAAA+LiberationSerif", "GAAAAA+LiberationSerif-Italic", "GAAAAA+OpenSymbol", "HAAAAA+LiberationSerif-Italic", "HAAAAA+OpenSymbol", "Helvetica", "Helvetica-Bold"], "matn_uzunligi": [1638, 1178, 585, 0, 1756, 1060, 585, 0, 1729, 1087, 585, 0]}

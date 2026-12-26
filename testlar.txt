@@ -1,0 +1,17 @@
+/usr/local/lib/python3.11/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+Creating test database for alias 'default'...
+Found 152 test(s).
+System check identified no issues (0 silenced).
+/usr/local/lib/python3.11/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /app/staticfiles/
+  mw_instance = middleware(adapted_handler)
+..................................EOF marker not found
+..............................................Test 1 bitta chatga yuborilmadi (sendMessage)
+.Test 1 bitta chatga yuborilmadi (sendMessage)
+...............[0;93m2026-12-27 00:20:03.539016780 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+..............ssssss...........................s........
+----------------------------------------------------------------------
+Ran 152 tests in 19.726s
+
+OK (skipped=7)
+Destroying test database for alias 'default'...
