@@ -195,6 +195,7 @@ export default function WordNativeMonitoringPage() {
               onDownloadQuestions={() => window.open(apiUrl(`/word-native/tests/${test.id}/questions.pdf/`), "_blank", "noopener,noreferrer")}
               onDownloadAnswerSheets={() => window.open(apiUrl(`/word-native/tests/${test.id}/answer-sheets.pdf/`), "_blank", "noopener,noreferrer")}
               onDownloadZip={() => window.open(apiUrl(`/word-native/tests/${test.id}/zip/`), "_blank", "noopener,noreferrer")}
+              onDownloadBackup={() => window.open(apiUrl(`/word-native/tests/${test.id}/backup/`), "_blank", "noopener,noreferrer")}
               onEdit={() => { setSelectedTest(test); setEditOpened(true); }}
               onDelete={() => { setSelectedTest(test); setDeleteOpened(true); }}
             />

@@ -1202,6 +1202,17 @@ def build_combined_answer_sheets_pdf(native_test, variant_docx_bytes_by_number=N
     return output
 
 
+class QuestionsTooLong(ValueError):
+    """Ayrim variantlar ikki betga sig'madi. parts: hamma savoli bor uzunroq PDF'lar."""
+
+    def __init__(self, numbers, parts=None):
+        super().__init__(
+            f"{', '.join(map(str, numbers))}-variant savollari shrift va hoshiyalar ixchamlanganda ham ikki betga sig‘madi. "
+            "Savollar yo‘qotilmasligi uchun yuklash to‘xtatildi. “Barcha savollarni titulsiz PDF yuklash” orqali to‘liq oling."
+        )
+        self.parts = parts or {}
+
+
 def prepare_print_question_parts(question_pdf_keys, pdf_map, pdf_items):
     """Fit only overflowing variants. Never drop question pages."""
     sources = {item["key"]: item["docx_bytes"] for item in pdf_items}
@@ -1227,7 +1238,8 @@ def prepare_print_question_parts(question_pdf_keys, pdf_map, pdf_items):
         parts[number] = data
 
     # Convert overflowing copies together, keeping the normal layout untouched.
-    for font_pt in (11, 10.5):
+    # Avval faqat bo'sh qatorlar qisqaradi, keyin shrift: 10 pt dan kichik bo'lmaydi.
+    for font_pt in (12, 11, 10):
         if not overflow:
             break
         items = [{"key": key, "docx_bytes": compact_question_docx(
@@ -1240,12 +1252,10 @@ def prepare_print_question_parts(question_pdf_keys, pdf_map, pdf_items):
             if len(PdfReader(BytesIO(data)).pages) <= 2:
                 parts[number] = data
                 del overflow[key]
+            elif len(PdfReader(BytesIO(data)).pages) < len(PdfReader(BytesIO(parts[number])).pages):
+                parts[number] = data
     if overflow:
-        numbers = ", ".join(str(n) for n in overflow.values())
-        raise ValueError(
-            f"{numbers}-variant savollari shrift va hoshiyalar ixchamlanganda ham ikki betga sig‘madi. "
-            "Savollar yo‘qotilmasligi uchun yuklash to‘xtatildi."
-        )
+        raise QuestionsTooLong(list(overflow.values()), parts)
     return [(number, parts[number]) for number, _, _ in question_pdf_keys]
 
 
@@ -1271,6 +1281,7 @@ def _questions_pdf_lock(test_id):
 
 
 def build_combined_questions_pdf_from_saved_variants(native_test, *, include_title=True):
+    """Titulsiz faylda ikki betdan uzun variantlar ham to'liq qoladi."""
     with _questions_pdf_lock(native_test.pk):
         return _build_combined_questions_pdf(native_test, include_title=include_title)
 
@@ -1332,6 +1343,7 @@ def _build_combined_questions_pdf(native_test, *, include_title=True):
     parts = {}
     pending = []
     part_paths = {}
+    long_parts = {}
     for variant, docx_bytes in variant_files:
         if docx_bytes is None:
             docx_bytes = _read_docx_bytes_from_field(variant.docx_file)
@@ -1351,6 +1363,15 @@ def _build_combined_questions_pdf(native_test, *, include_title=True):
         if cached and valid_pdf(cached) and len(PdfReader(BytesIO(cached)).pages) <= 2:
             parts[number] = cached
             continue
+        # Sig'masligi oldin aniqlangan variant uchun Word qayta ishga tushmaydi.
+        try:
+            with open(part_path + ".long", "rb") as part_file:
+                cached = part_file.read()
+            if valid_pdf(cached):
+                long_parts[number] = cached
+                continue
+        except FileNotFoundError:
+            pass
         docx_bytes = reflow_wide_answer_tables(remove_standalone_page_breaks(docx_bytes))
         questions_docx = questions_only_docx(docx_bytes)
         key = f"variant_{number}"
@@ -1368,11 +1389,22 @@ def _build_combined_questions_pdf(native_test, *, include_title=True):
                 "Microsoft Word yoki LibreOffice ishlayotganini tekshiring. "
                 + (diagnostics[:1200] if diagnostics else "")
             )
-        fitted_parts = prepare_print_question_parts(keys, pdf_map, pending)
+        try:
+            fitted_parts = prepare_print_question_parts(keys, pdf_map, pending)
+        except QuestionsTooLong as error:
+            fitted_parts = error.parts.items()
         for number, data in fitted_parts:
-            parts[number] = data
-            key = f"variant_{number}"
-            _write_pdf_cache(part_paths[key], data)
+            part_path = part_paths[f"variant_{number}"]
+            if len(PdfReader(BytesIO(data)).pages) > 2:
+                long_parts[number] = data
+                part_path += ".long"
+            else:
+                parts[number] = data
+            _write_pdf_cache(part_path, data)
+
+    if long_parts and include_title:
+        raise QuestionsTooLong(sorted(long_parts))
+    parts.update(long_parts)
 
     question_pdf_parts = [(variant.variant_number, parts[variant.variant_number]) for variant in variants]
     pdf_bytes = (merge_print_variant_pdfs(native_test, question_pdf_parts, variants)

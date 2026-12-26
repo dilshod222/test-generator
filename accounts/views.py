@@ -148,18 +148,49 @@ def users(request):
     """Kimlar ro'yxatdan o'tgan va foydalanyapti. Faqat asosiy hisob uchun."""
     if not settings.ACCOUNTS or not is_owner(request.user):
         return JsonResponse({"detail": "Topilmadi."}, status=404)
-    from exams.models import WordNativeTest
+    from exams.models import WordNativeScanResult, WordNativeTest
     from exams.scope import owned_by_everyone
     from telegram_app.models import AllowedUser
     with owned_by_everyone():
         tests = (WordNativeTest.objects.order_by().filter(owner=OuterRef("pk"))
                  .values("owner").annotate(n=Count("pk")).values("n"))
+        scans = (WordNativeScanResult.objects.order_by().filter(session__native_test__owner=OuterRef("pk"))
+                 .values("session__native_test__owner").annotate(n=Count("pk")).values("n"))
+        last_test = (WordNativeTest.objects.filter(owner=OuterRef("pk")).order_by("-created_at").values("created_at")[:1])
     linked = AllowedUser.objects.filter(account=OuterRef("pk")).values("account").annotate(n=Count("pk")).values("n")
     rows = get_user_model().objects.annotate(
-        tests=Coalesce(Subquery(tests), 0), telegram=Coalesce(Subquery(linked), 0)
+        tests=Coalesce(Subquery(tests), 0), scans=Coalesce(Subquery(scans), 0),
+        last_test=Subquery(last_test), telegram=Coalesce(Subquery(linked), 0)
     ).select_related("activity").order_by("-date_joined")
     return JsonResponse({"users": [{
         "id": u.pk, "name": u.first_name or u.username, "username": u.username, "joined": u.date_joined,
         "last_seen": u.activity.last_seen if hasattr(u, "activity") else None,
-        "tests": u.tests, "telegram": bool(u.telegram), "you": u.pk == request.user.pk,
+        "tests": u.tests, "scans": u.scans, "last_test": u.last_test, "telegram": bool(u.telegram), "you": u.pk == request.user.pk,
     } for u in rows]})
+
+
+@csrf_protect
+@require_POST
+def delete_user(request, user_id):
+    """Hisobni testlari bilan butunlay o'chiradi. Faqat sayt egasi uchun."""
+    if not settings.ACCOUNTS or not is_owner(request.user):
+        return JsonResponse({"detail": "Topilmadi."}, status=404)
+    from exams.models import WordNativeMonitoring, WordNativeTest
+    from exams.scope import owned_by_everyone
+    from telegram_app.models import AllowedUser, ChatState, MiniTest
+    with transaction.atomic(), owned_by_everyone():
+        user = get_user_model().objects.select_for_update().filter(pk=user_id).first()
+        if not user:
+            return JsonResponse({"detail": "Bu hisob allaqachon o‘chirilgan."}, status=404)
+        if user.pk == request.user.pk or is_owner(user):
+            return JsonResponse({"detail": "Sayt egasining hisobini o‘chirib bo‘lmaydi."}, status=400)
+        # Tasdiqlashdan keyin yangi test qo'shilgan bo'lsa, u bilmasdan o'chib ketmasin.
+        if request.POST.get("tests") != str(WordNativeTest.objects.filter(owner=user).count()):
+            return JsonResponse({"detail": "Testlar soni o‘zgargan. Ro‘yxatni yangilab, qayta urining."}, status=409)
+        chats = list(AllowedUser.objects.filter(account=user).values_list("user_id", flat=True))
+        for model in (MiniTest, ChatState):
+            model.objects.filter(owner_id__in=chats).delete()
+        WordNativeTest.objects.filter(owner=user).delete()
+        WordNativeMonitoring.objects.filter(owner=user).delete()
+        user.delete()
+    return JsonResponse({"ok": True})

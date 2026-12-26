@@ -140,6 +140,21 @@ class AccountTests(TestCase):
     def make_owner(self, user):
         user.groups.add(Group.objects.get_or_create(name=GROUP)[0])
 
+    def test_only_owner_deletes_accounts(self):
+        url = f"/accounts/users/{self.a.pk}/delete/"
+        self.client.force_login(self.b)
+        self.assertEqual(self.client.post(url, {"tests": 1}).status_code, 404)
+        self.make_owner(self.b)
+        own = WordNativeTest.objects.create(title="Egasiniki", owner=self.b, original_file="b.docx")
+        self.assertEqual(self.client.post(f"/accounts/users/{self.b.pk}/delete/", {"tests": 1}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"tests": 5}).status_code, 409)
+        row = next(u for u in self.client.get("/accounts/users/").json()["users"] if u["id"] == self.a.pk)
+        self.assertEqual((row["tests"], row["scans"]), (1, 1))
+        self.assertEqual(self.client.post(url, {"tests": 1}).status_code, 200)
+        self.assertFalse(get_user_model().objects.filter(pk=self.a.pk).exists())
+        self.assertEqual(list(WordNativeTest.objects.all()), [own])
+        self.assertFalse(WordNativeMonitoring.objects.exists())
+
     def test_users_page_is_only_for_owner(self):
         self.assertEqual(self.client.get("/accounts/users/").status_code, 404)
         self.client.force_login(self.b)
@@ -282,8 +297,9 @@ class TelegramAccountTests(TestCase):
         self.assertEqual([c.args[0] for c in bot.call_args_list].count("editMessageReplyMarkup"), 1)
 
     @patch("exams.services.word_native_zip_builder.build_combined_questions_pdf_from_saved_variants", return_value=b"%PDF")
+    @patch("exams.services.test_backup.build_backup", return_value=b"zip")
     @patch("telegram_app.notify.bot_call")
-    def test_created_test_is_sent_only_to_owner(self, bot, pdf):
+    def test_created_test_is_sent_only_to_owner(self, bot, backup, pdf):
         from telegram_app.notify import send_test
         AllowedUser.objects.create(user_id=777, account=self.user)
         AllowedUser.objects.create(user_id=888, account=get_user_model().objects.create_user("vali"))
@@ -294,11 +310,11 @@ class TelegramAccountTests(TestCase):
         bot.assert_not_called()
         send_test(test.pk, created=True)
         self.assertEqual({c.args[1]["chat_id"] for c in bot.call_args_list}, {777})
-        self.assertEqual([c.args[2][0] for c in bot.call_args_list if len(c.args) > 2], ["6 A - savollar.pdf"])
+        self.assertEqual([c.args[2][0] for c in bot.call_args_list if len(c.args) > 2], ["6 A - savollar.pdf", "6 A - tiklash fayli.testgen"])
         bot.reset_mock()
         variant.answer_key = {"1": "A", "2": "C"}
         variant.save()
         send_test(test.pk, created=False)
-        name, data = bot.call_args.args[2]
+        name, data = next(c.args[2] for c in bot.call_args_list if len(c.args) > 2)
         self.assertEqual(name, "6 A - javob kaliti.xlsx")
         self.assertEqual([c.value for c in load_workbook(BytesIO(data)).active[2]], [1, "A", "C"])

@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Box, Button, Card, Group, Menu, Stack, Text, Title } from "@mantine/core";
-import { IconArchive, IconDownload, IconEdit, IconEye, IconFileText, IconFileTypePdf, IconTrash } from "@tabler/icons-react";
+import { IconArchive, IconDownload, IconEdit, IconEye, IconFileText, IconFileTypePdf, IconRestore, IconTrash } from "@tabler/icons-react";
 
 import ActionButton from "../ui/ActionButton";
 
@@ -13,6 +13,7 @@ export default function NativeTestCard({
   onDownloadQuestions,
   onDownloadQuestionsOnly,
   onDownloadAnswerSheets,
+  onDownloadBackup,
 }) {
   function stopAndRun(event, callback) {
     event.stopPropagation();
@@ -63,6 +64,9 @@ export default function NativeTestCard({
                 <Menu.Divider />
                 <Menu.Item leftSection={<IconArchive size={17} />} onClick={(event) => stopAndRun(event, onDownloadZip)}>
                   ZIP qilib yuklab olish
+                </Menu.Item>
+                <Menu.Item leftSection={<IconRestore size={17} />} onClick={(event) => stopAndRun(event, onDownloadBackup)}>
+                  Tiklash faylini yuklab olish
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>

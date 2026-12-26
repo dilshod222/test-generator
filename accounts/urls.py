@@ -9,4 +9,5 @@ urlpatterns = [
     path("me/", views.me),
     path("profile/", views.profile),
     path("users/", views.users),
+    path("users/<int:user_id>/delete/", views.delete_user),
 ]

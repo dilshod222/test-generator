@@ -5,6 +5,8 @@ import re
 
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.http import HttpResponse
+from django.utils.http import content_disposition_header
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, parser_classes, permission_classes
@@ -15,6 +17,8 @@ from rest_framework.response import Response
 from api.serializers import WordNativeScanResultSerializer, WordNativeTestSerializer
 from telegram_app.notify import notify_test
 from exams.models import WordNativeScanResult, WordNativeTest, WordNativeVariant
+from exams.services.download_names import native_test_download_name
+from exams.services.test_backup import EXTENSION, build_backup, is_backup, restore_backup
 from exams.services.monitoring import resolve_monitoring
 from exams.services.word_answer_keys import prepare_questions
 from exams.web_views.word_native import build_variant_docx, compare_detected_answers_with_key
@@ -144,18 +148,39 @@ def word_native_answer_source_upload_api(request, test_id):
         return Response({"detail": str(error) or "Asl Word faylini test bilan moslab bo‘lmadi."}, status=status.HTTP_400_BAD_REQUEST)
 
 
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def word_native_backup_download_api(request, test_id):
+    """Testni xuddi shu variant va kalitlar bilan qayta ochadigan bitta fayl."""
+    test = get_object_or_404(WordNativeTest, pk=test_id)
+    try:
+        content = build_backup(test)
+    except (OSError, ValueError, KeyError):
+        return Response({"detail": "Tiklash fayli tayyor bo‘lmadi: testning ba’zi fayllari topilmadi."}, status=503)
+    response = HttpResponse(content, content_type="application/octet-stream")
+    response["Content-Disposition"] = content_disposition_header(
+        True, native_test_download_name(test, "tiklash fayli", EXTENSION))
+    return response
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @parser_classes([MultiPartParser, FormParser])
 def word_native_restore_combined_word_api(request):
-    """Restore saved randomized variants from the existing combined question-only DOCX."""
+    """Testni tiklash: .testgen fayldan to'liq, umumiy Word fayldan esa kalitsiz."""
     upload = request.FILES.get("word_file")
     if not upload:
-        return Response({"detail": "Tiklash uchun barcha_savollar_bitta_word.docx faylini tanlang."}, status=status.HTTP_400_BAD_REQUEST)
-    if not upload.name.lower().endswith(".docx"):
-        return Response({"detail": "Testni tiklash uchun .docx formatdagi umumiy Word faylni yuklang."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": "Tiklash uchun faylni tanlang."}, status=status.HTTP_400_BAD_REQUEST)
     if upload.size > MAX_WORD_BYTES:
-        return Response({"detail": "Word fayl 200 MB dan katta."}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        return Response({"detail": "Fayl 200 MB dan katta."}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+    if is_backup(upload):
+        try:
+            test = restore_backup(upload)
+        except Exception as error:
+            return Response({"detail": f"Test tiklanmadi: {error}"}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(WordNativeTestSerializer(test, context={"request": request}).data, status=status.HTTP_201_CREATED)
+    if not upload.name.lower().endswith(".docx"):
+        return Response({"detail": "Testni tiklash uchun .testgen tiklash faylini yoki umumiy Word (.docx) faylni yuklang."}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
         upload.seek(0)
