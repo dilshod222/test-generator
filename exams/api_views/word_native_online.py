@@ -1059,7 +1059,18 @@ def patch_docx_image_relationships_for_elements(docx_path, elements, part):
 def convert_docx_files_with_word(pairs):
     """[(docx, pdf), ...]: Word bir marta ochiladi, chunki ishga tushishi eng ko'p vaqt oladi."""
     if not WORD_COM_AVAILABLE:
-        return False
+        # Linux serverda Word yo'q, o'rnida LibreOffice.
+        from exams.services.word_native_zip_builder import _convert_docx_paths_with_libreoffice
+        if not pairs:
+            return True
+        folder = os.path.join(os.path.dirname(pairs[0][1]), "pdf")
+        os.makedirs(folder, exist_ok=True)
+        _convert_docx_paths_with_libreoffice([docx_path for docx_path, _ in pairs], folder)
+        for docx_path, pdf_path in pairs:
+            made = os.path.join(folder, os.path.splitext(os.path.basename(docx_path))[0] + ".pdf")
+            if os.path.exists(made):
+                os.replace(made, pdf_path)
+        return all(os.path.exists(pdf_path) for _, pdf_path in pairs)
 
     pythoncom.CoInitialize()
 
@@ -1185,7 +1196,6 @@ def render_pdf_first_page_to_data_url(pdf_path):
 def render_elements_with_word_to_data_url(elements, part):
     if not (
         DOCX_AVAILABLE
-        and WORD_COM_AVAILABLE
         and FITZ_AVAILABLE
         and PIL_AVAILABLE
     ):
@@ -1226,7 +1236,7 @@ def render_elements_with_word_to_data_url(elements, part):
 
 def prerender_elements(groups, part):
     """Bitta savolning matni va javoblarini Wordni bir marta ochib rasmga aylantiradi (keshga)."""
-    if not (DOCX_AVAILABLE and WORD_COM_AVAILABLE and FITZ_AVAILABLE and PIL_AVAILABLE):
+    if not (DOCX_AVAILABLE and FITZ_AVAILABLE and PIL_AVAILABLE):
         return
     waiting = {element_cache_key(elements): elements for elements in groups if elements and not is_plain_text(elements)}
     waiting = {key: elements for key, elements in waiting.items() if key not in CELL_RENDER_CACHE}
