@@ -88,3 +88,25 @@ class StorageTests(Base):
             open(os.path.join(root, name), "w").close()
         clear_cache(5)
         self.assertEqual([n for n in names if os.path.exists(os.path.join(root, n))], names[3:])
+
+    def test_unsent_test_waits_for_the_bot_watcher(self):
+        from telegram_app.models import PendingTest
+        from telegram_app.notify import notify_test, send_pending
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": ""}):  # localhostda token yo'q
+            notify_test(self.test, created=True)
+        self.assertFalse(self.telegram)
+        pdf = "exams.services.word_native_zip_builder.build_combined_questions_pdf_from_saved_variants"
+        with patch("telegram_app.notify.bot_call", self.bot), patch(pdf, return_value=b"%PDF"), \
+                patch("telegram_app.notify.close_old_connections"):
+            self.accept = False
+            send_pending()
+            self.assertEqual(PendingTest.objects.get().attempts, 1)
+            self.accept = True
+            send_pending()  # hozirgina urinilgan, besh daqiqa kutadi
+            self.assertFalse(self.telegram)
+            PendingTest.objects.update(taken_at=None)
+            send_pending()
+            self.assertEqual(len(self.telegram), 3)
+            self.assertFalse(PendingTest.objects.exists())
+            send_pending()
+            self.assertEqual(len(self.telegram), 3)

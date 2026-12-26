@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from telegram_app.chat import app_markup
 from telegram_app.models import AppButton
+from telegram_app.notify import send_pending
 from telegram_app.service import bot_call
 from telegram_app.storage import sweep
 
@@ -24,10 +25,17 @@ class Command(BaseCommand):
             raise CommandError("HTTPS manzil va TELEGRAM_WEBHOOK_SECRET kerak.")
         self.webhook, app = url + "/telegram/webhook/", url + "/telegram/app/"
         if options["watch"]:
-            minutes = 0
+            ticks = 0
             while True:
-                time.sleep(60)
-                minutes += 1
+                time.sleep(5)
+                ticks += 1
+                try:
+                    send_pending()
+                except Exception as exc:
+                    self.stderr.write(f"Navbat: {exc}")
+                if ticks % 12:
+                    continue
+                minutes = ticks // 12
                 if minutes % 10 == 0:
                     try:
                         sweep()
