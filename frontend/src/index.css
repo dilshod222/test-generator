@@ -929,7 +929,7 @@ body {
   .tile__count { display: flex; align-items: baseline; gap: 6px; }
   .tile__count strong { font-size: 1.5rem; }
   .tile__count span { margin-top: 0; }
-  .sortable-card-handle { left: 52% !important; padding: 2px 8px !important; }
+  .sortable-card-handle { left: clamp(92px, 40%, 160px) !important; padding: 2px 8px !important; }
   .tile .mantine-Title-root { font-size: 1rem; }
 
   /* Sahifa tugmalari: ikki ustunli tekis panjara */
