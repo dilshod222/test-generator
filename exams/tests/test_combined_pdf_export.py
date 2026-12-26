@@ -1,3 +1,4 @@
+import os
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -84,7 +85,9 @@ class CombinedPdfTests(TestCase):
                 out = BytesIO()
                 pdf = canvas.Canvas(out)
                 pdf.drawString(40, 800, item['key']); pdf.showPage()
-                pdf.drawString(40, 800, 'original sheet'); pdf.showPage(); pdf.save()
+                if questions_only_docx(item['docx_bytes']) != item['docx_bytes']:
+                    pdf.drawString(40, 800, 'original sheet'); pdf.showPage()
+                pdf.save()
                 result[item['key']] = out.getvalue()
             return result, ''
         with patch.object(builder, 'convert_docx_items_to_pdf_bytes', side_effect=convert):
@@ -104,6 +107,12 @@ class CombinedPdfTests(TestCase):
             self.assertEqual([pages[i].extract_text().strip() for i in (0, 1, 3, 4, 5, 7)],
                              ['variant_1', '', '', 'variant_2', '', ''])
             self.assertTrue(pages[2].extract_text().strip())
+            single = [name for name in archive.namelist() if name.startswith('02_') and name.endswith('.pdf')]
+            self.assertEqual(len(single), 2)
+            for index, name in enumerate(sorted(single)):
+                own = PdfReader(BytesIO(archive.read(name))).pages
+                self.assertEqual([page.extract_text() for page in own],
+                                 [pages[index * 4].extract_text(), pages[index * 4 + 2].extract_text()])
             sheets = PdfReader(BytesIO(archive.read(combined_name('titul varaqlari', 'pdf')))).pages
             self.assertEqual(len(sheets), 2)
             word = Document(BytesIO(archive.read(combined_name('barcha savollar', 'docx'))))
@@ -240,6 +249,38 @@ class CombinedPdfTests(TestCase):
             self.assertEqual(builder.cached_answer_sheets_pdf(test), b"pdf")
             self.assertEqual(builder.cached_answer_sheets_pdf(test), b"pdf")
             self.assertEqual(render.call_count, 1)
+
+    def test_zip_reuses_pdf_and_restored_file_keeps_cache(self):
+        test = self.make_test(2)
+        def convert(items):
+            return {item["key"]: pdf_bytes(item["key"]) for item in items}, ""
+        with patch.object(builder, "convert_docx_items_to_pdf_bytes", side_effect=convert) as converter:
+            builder.build_combined_questions_pdf_from_saved_variants(test)
+            for variant in test.variants.all():  # Telegramdan qaytarilgan faylning vaqti boshqa bo'ladi
+                os.utime(variant.docx_file.path, (1, 1))
+            with patch.object(builder, "merge_print_variant_pdfs", side_effect=AssertionError("cache")):
+                builder.build_combined_questions_pdf_from_saved_variants(test)
+                builder.build_enhanced_zip_from_saved_variants(test)
+            self.assertEqual(converter.call_count, 1)
+
+    def test_font_that_fits_nobody_is_tried_on_two_variants_only(self):
+        def pages(count):
+            out = BytesIO(); pdf = canvas.Canvas(out)
+            for _ in range(count):
+                pdf.drawString(40, 800, "x"); pdf.showPage()
+            pdf.save(); return out.getvalue()
+        keys = [(n, f"v{n}", False) for n in range(1, 7)]
+        calls = []
+        def convert(items):
+            calls.append(len(items))
+            return {i["key"]: pages(3 if i["docx_bytes"] == 12 else 2) for i in items}, ""
+        with patch.object(builder, "compact_question_docx", side_effect=lambda data, font: font), \
+                patch.object(builder, "questions_only_docx", side_effect=lambda data: data), \
+                patch.object(builder, "convert_docx_items_to_pdf_bytes", side_effect=convert):
+            parts = builder.prepare_print_question_parts(
+                keys, {k: pages(3) for _, k, _ in keys}, [{"key": k, "docx_bytes": b""} for _, k, _ in keys])
+        self.assertEqual(calls, [2, 2, 4])
+        self.assertEqual([len(PdfReader(BytesIO(data)).pages) for _, data in parts], [2] * 6)
 
     def test_changed_variant_reuses_other_rendered_parts(self):
         test = self.make_test(2)

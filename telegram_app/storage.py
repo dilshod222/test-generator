@@ -29,6 +29,7 @@ from .service import bot_call, download_file
 logger = logging.getLogger(__name__)
 MAX_DOWNLOAD = 19 * 1024 * 1024  # bot Telegramdan 20 MB gacha fayl ola oladi
 IDLE = timedelta(hours=1)
+CACHE_LIMIT = int(os.getenv("CACHE_LIMIT_MB", "3000")) * 1024 * 1024  # tayyor PDF va ZIP nusxalari uchun joy
 CACHE_FOLDERS = ("questions_pdf", "zip", "answer_sheets")
 
 
@@ -98,7 +99,6 @@ def release(test_id):
                         storage.delete(name)
                     except OSError:
                         logger.warning("Fayl o'chmadi, keyinroq o'chadi: %s", name)
-            clear_cache(test_id)
         transaction.on_commit(remove)
     return True
 
@@ -162,41 +162,58 @@ def _put(field, data):
             raise ArchiveError("Test fayllarini joyiga qaytarib bo‘lmadi.")
 
 
-def clear_cache(test_id=None, older_than=None):
-    """Qayta tayyorlanadigan PDF va ZIP nusxalarini o'chiradi."""
-    pattern = re.compile(rf"^(?:test|questions_only)_{test_id or '[0-9]+'}_")
+def _cached_files():
     root = os.path.join(settings.MEDIA_ROOT, "word_native", "cache")
-    limit = time.time() - older_than.total_seconds() if older_than else None
-    freed = 0
     for folder in CACHE_FOLDERS:
-        for base, folders, files in os.walk(os.path.join(root, folder), topdown=False):
-            inside = os.path.relpath(base, os.path.join(root, folder)).split(os.sep)[0]
+        top = os.path.join(root, folder)
+        for base, _, files in os.walk(top, topdown=False):
             for name in files:
                 path = os.path.join(base, name)
-                if not pattern.match(name if inside == "." else inside):
-                    continue
+                inside = os.path.relpath(path, top).split(os.sep)[0]
+                owner = re.match(r"(?:test|questions_only)_([0-9]+)_", inside)
                 try:
-                    info = os.stat(path)
-                    if limit is None or info.st_mtime < limit:
-                        os.remove(path)
-                        freed += info.st_size
+                    if owner:
+                        info = os.stat(path)
+                        yield info.st_mtime, info.st_size, path, int(owner[1])
                 except OSError:
                     pass
-            if inside != ".":
-                try:
-                    if not os.listdir(base) and (limit is None or os.stat(base).st_mtime < limit):
-                        os.rmdir(base)
-                except OSError:
-                    pass
-    return freed
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        return
+
+
+def clear_cache(limit=None):
+    """O'chirilgan testlarning nusxalarini va joy yetmasa, eng uzoq ishlatilmaganlarini o'chiradi.
+
+    Tayyor nusxalar qoladi: aks holda har bir yuklash 10-30 soniya qayta tayyorlanadi."""
+    from exams.models import WordNativeTest
+    with owned_by_everyone():
+        tests = set(WordNativeTest.objects.values_list("pk", flat=True))
+    files, used = [], 0
+    for item in _cached_files():
+        if item[3] in tests or time.time() - item[0] < 3600:
+            files.append(item)
+            used += item[1]
+        else:
+            _remove(item[2])
+    for _, size, path, _ in sorted(files):
+        if used <= (CACHE_LIMIT if limit is None else limit):
+            break
+        _remove(path)
+        used -= size
+    return used
 
 
 def sweep():
-    """Bir soat ishlatilmagan fayllarni o'chiradi. Bot kuzatuvchisi vaqti-vaqti bilan chaqiradi."""
+    """Bir soat ishlatilmagan asl fayllar Telegramda qoladi. Bot kuzatuvchisi vaqti-vaqti bilan chaqiradi."""
     for test_id in list(TestFile.objects.filter(local=True, used_at__lt=timezone.now() - IDLE)
                         .values_list("test_id", flat=True)):
         release(test_id)
-    return clear_cache(older_than=IDLE)
+    return clear_cache()
 
 
 def with_files(view, methods=("GET", "POST", "PUT", "PATCH")):
