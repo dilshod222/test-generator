@@ -42,3 +42,12 @@ class LibreOfficeMathTests(SimpleTestCase):
         self.assertIsNone(root.find(".//" + Q + "oMath"))
         self.assertEqual(root.find(f"{W}r/{W}rPr/{W}vertAlign").get(W + "val"), "superscript")
         self.assertEqual("".join(root.itertext()), "2")
+
+    def test_sign_without_a_neighbour_is_plain_text(self):
+        self.assertEqual(tokens(fixed(run("∗"))), [("∗\u200a", True)])
+        self.assertEqual(tokens(fixed(run("=4+"))), [("=\u200a", True), ("4", False), ("\u200a+", True)])
+        self.assertEqual(tokens(fixed(run("-4"))), [("−", False), ("4", False)])
+
+    def test_function_name_is_one_upright_word(self):
+        name = '<m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>sin</m:t></m:r>'
+        self.assertEqual(tokens(fixed(name + run("x"))), [("sin", True), ("x", False)])
