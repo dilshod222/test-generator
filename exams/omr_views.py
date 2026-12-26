@@ -9,8 +9,8 @@ from django.http import HttpResponse
 from django.shortcuts import render, get_object_or_404
 from django.contrib import messages
 
-from .models import GeneratedTest, TestVariant
-from .omr_core import scan_answer_sheet_image
+from exams.models import GeneratedTest, TestVariant
+from exams.services.omr_core import scan_answer_sheet_image
 
 
 class ScanAnswerSheetForm(forms.Form):

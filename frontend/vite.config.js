@@ -1,7 +1,11 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-})
+  server: {
+    // Telefon bir xil Wi-Fi'dan http://<kompyuter-IP>:5173 orqali kira oladi
+    host: true,
+    port: 5173,
+  },
+});

@@ -1,43 +1,54 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, SimpleGrid, Stack } from "@mantine/core";
-import { IconCirclePlus } from "@tabler/icons-react";
+import { Badge, Button, Card, Group, Modal, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
+import { IconFolder, IconTrash, IconUpload } from "@tabler/icons-react";
 
 import {
-  deleteNativeTest,
+  createMonitoring,
+  deleteMonitoring,
+  getMonitorings,
   getNativeTests,
-  updateNativeTest,
+  restoreNativeTestFromCombinedWord,
 } from "../api/wordNativeApi";
 
-import ConfirmModal from "../components/ui/ConfirmModal";
+import { BubbleRow } from "../components/ui/Bubbles";
+import CountUp from "../components/ui/CountUp";
 import EmptyState from "../components/ui/EmptyState";
+import ConfirmModal from "../components/ui/ConfirmModal";
 import ErrorState from "../components/ui/ErrorState";
 import LoadingState from "../components/ui/LoadingState";
-import PageHeader from "../components/ui/PageHeader";
 import { useToast } from "../components/ui/ToastProvider";
-import NativeTestCard from "../components/wordNative/NativeTestCard";
-import NativeTestEditModal from "../components/wordNative/NativeTestEditModal";
+import { SortableCard, useCardOrder } from "../components/ui/SortableCards";
 
 export default function WordNativeHomePage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
   const [tests, setTests] = useState([]);
+  const [monitorings, setMonitorings] = useState([]);
+  const { orderedItems: orderedMonitorings, dragProps } = useCardOrder(monitorings, "test-generator:monitoring-order");
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const [selectedTest, setSelectedTest] = useState(null);
-  const [editModalOpen, setEditModalOpen] = useState(false);
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [monitorModalOpen, setMonitorModalOpen] = useState(false);
+  const [monitorTitle, setMonitorTitle] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [monitoringToDelete, setMonitoringToDelete] = useState(null);
+  const [deletingMonitoring, setDeletingMonitoring] = useState(false);
+  const [importingBundle, setImportingBundle] = useState(false);
+  const bundleInputRef = useRef(null);
 
   async function loadTests() {
     try {
       setLoading(true);
       setErrorMessage("");
 
-      const data = await getNativeTests();
-      setTests(data);
+      const [testData, monitoringData] = await Promise.all([
+        getNativeTests(),
+        getMonitorings(),
+      ]);
+      setTests(testData);
+      setMonitorings(monitoringData);
     } catch (error) {
       setErrorMessage(
         error?.response?.data?.detail ||
@@ -49,44 +60,56 @@ export default function WordNativeHomePage() {
     }
   }
 
-  function openEditModal(test) {
-    setSelectedTest(test);
-    setEditModalOpen(true);
-  }
-
-  function openDeleteModal(test) {
-    setSelectedTest(test);
-    setDeleteModalOpen(true);
-  }
-
-  async function handleUpdate(payload) {
-    if (!selectedTest) {
-      return;
-    }
-
+  async function handleBundleImport(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
     try {
-      setSubmitting(true);
-
-      await updateNativeTest(selectedTest.id, payload);
-
+      setImportingBundle(true);
+      const imported = await restoreNativeTestFromCombinedWord(file);
       showToast({
         type: "success",
-        title: "Test yangilandi",
-        message: "Test sozlamalari muvaffaqiyatli saqlandi.",
-        duration: 6000,
+        title: "Test tiklandi",
+        message: `${imported.title}: ${imported.variant_count} ta variant saqlandi. Javob kalitlarini Javoblarni kiritish sahifasida to‘ldiring.`,
+        duration: 5000,
       });
-
-      setEditModalOpen(false);
-      setSelectedTest(null);
-      await loadTests();
+      navigate(`/dashboard/${imported.id}`);
     } catch (error) {
       showToast({
         type: "error",
-        title: "Xatolik",
+        title: "Test tiklanmadi",
+        message: error?.response?.data?.detail || error?.message || "Umumiy Word faylini o‘qib bo‘lmadi.",
+        duration: 7000,
+      });
+    } finally {
+      setImportingBundle(false);
+    }
+  }
+
+  async function handleCreateMonitoring(event) {
+    event.preventDefault();
+    if (!monitorTitle.trim()) return;
+    try {
+      setSubmitting(true);
+      const created = await createMonitoring(monitorTitle.trim());
+      showToast({
+        type: "success",
+        title: "Monitoring ochildi",
+        message: `${created.title} monitoringiga test qo‘shishingiz mumkin.`,
+        duration: 6000,
+      });
+      setMonitorModalOpen(false);
+      setMonitorTitle("");
+      await loadTests();
+      navigate(`/dashboard/monitorings/${created.id}`);
+    } catch (error) {
+      showToast({
+        type: "error",
+        title: "Monitoring ochilmadi",
         message:
           error?.response?.data?.detail ||
           error?.message ||
-          "Testni yangilashda xatolik yuz berdi.",
+          "Monitoring ochishda xatolik yuz berdi.",
         duration: 7000,
       });
     } finally {
@@ -94,43 +117,50 @@ export default function WordNativeHomePage() {
     }
   }
 
-  async function handleDelete() {
-    if (!selectedTest) {
-      return;
-    }
-
+  async function handleDeleteMonitoring() {
+    if (!monitoringToDelete) return;
     try {
-      setSubmitting(true);
-
-      await deleteNativeTest(selectedTest.id);
-
+      setDeletingMonitoring(true);
+      await deleteMonitoring(monitoringToDelete.id);
       showToast({
         type: "success",
-        title: "Test o‘chirildi",
-        message: `${selectedTest.title} ro‘yxatdan olib tashlandi.`,
-        duration: 6000,
+        title: "Monitoring o‘chirildi",
+        message: `“${monitoringToDelete.title}” va uning ichidagi testlar o‘chirildi.`,
+        duration: 5000,
       });
-
-      setDeleteModalOpen(false);
-      setSelectedTest(null);
+      setMonitoringToDelete(null);
       await loadTests();
     } catch (error) {
       showToast({
         type: "error",
-        title: "Xatolik",
-        message:
-          error?.response?.data?.detail ||
-          error?.message ||
-          "Testni o‘chirishda xatolik yuz berdi.",
+        title: "Monitoring o‘chirilmadi",
+        message: error?.response?.data?.detail || error?.message || "O‘chirishda xatolik yuz berdi.",
         duration: 7000,
       });
     } finally {
-      setSubmitting(false);
+      setDeletingMonitoring(false);
     }
   }
 
   useEffect(() => {
-    loadTests();
+    let active = true;
+    Promise.all([getNativeTests(), getMonitorings()])
+      .then(([testData, monitoringData]) => {
+        if (active) {
+          setTests(testData);
+          setMonitorings(monitoringData);
+          setErrorMessage("");
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setErrorMessage(error?.response?.data?.detail || error?.message || "Testlar ro‘yxatini yuklashda xatolik yuz berdi.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   if (loading) {
@@ -139,68 +169,137 @@ export default function WordNativeHomePage() {
 
   return (
     <Stack gap="lg">
-      <PageHeader
-        title="Dashboard"
-        description="Word testlar, avtomatik variantlar va javob varaqalarini boshqarish"
-        rightSection={
-          <Button
-            className="soft-button"
-            size="md"
-            radius="xl"
-            leftSection={<IconCirclePlus size={20} />}
-            onClick={() => navigate("/dashboard/new")}
-          >
-            Yangi test yaratish
-          </Button>
-        }
-      />
+      <section className="hero">
+        <div className="hero__text">
+          <BubbleRow className="bubble-cycle" size={34} />
+          <h1 className="hero__title">
+            <span className="word-mask">
+              <span className="word" style={{ "--w": 0 }}>Testlar</span>
+            </span>{" "}
+            <span className="word-mask">
+              <span className="word" style={{ "--w": 1 }}>xonasi</span>
+            </span>
+          </h1>
+          <p className="hero__lead">
+            Word fayldan random variantlar yarating, javob varaqasini skanerlang
+            va natijani avtomatik oling.
+          </p>
+
+          <Group gap="sm" mt="lg">
+            <input ref={bundleInputRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={handleBundleImport} />
+            <Button
+              className="soft-button"
+              size="lg"
+              radius="xl"
+              color="dark"
+              leftSection={<IconFolder size={22} />}
+              onClick={() => setMonitorModalOpen(true)}
+            >
+              Monitoring ochish
+            </Button>
+            <Button variant="white" color="dark" size="lg" radius="xl" loading={importingBundle} leftSection={<IconUpload size={20} />} onClick={() => bundleInputRef.current?.click()}>
+              Testni tiklash
+            </Button>
+          </Group>
+        </div>
+
+        <div className="hero__stats">
+          <div className="hero__stat" style={{ "--s": 0 }}>
+            <strong><CountUp value={tests.length} /></strong>
+            <span>test</span>
+          </div>
+          <div className="hero__stat" style={{ "--s": 1 }}>
+            <strong>
+              <CountUp value={tests.reduce(
+                (sum, item) => sum + (item.variant_count || item.variants_count || 0),
+                0
+              )} />
+            </strong>
+            <span>variant</span>
+          </div>
+        </div>
+      </section>
 
       <ErrorState message={errorMessage} />
 
-      {!errorMessage && tests.length === 0 ? (
+      {!errorMessage && monitorings.length === 0 ? (
         <EmptyState
-          title="Hali test yo‘q"
-          description="Word fayl yuklab, avtomatik variantlar va javoblar varaqasini yarating."
-          buttonLabel="Birinchi testni yaratish"
-          onButtonClick={() => navigate("/dashboard/new")}
+          title="Hali monitoring yo‘q"
+          description="Avval monitoringni oching. Keyin uning ichida turli sinf va fanlardan testlar yarating."
+          buttonLabel="Monitoring ochish"
+          onButtonClick={() => setMonitorModalOpen(true)}
         />
       ) : null}
 
-      {!errorMessage && tests.length > 0 ? (
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-          {tests.map((test) => (
-            <NativeTestCard
-              key={test.id}
-              test={test}
-              onOpen={() => navigate(`/dashboard/${test.id}`)}
-              onEdit={() => openEditModal(test)}
-              onDelete={() => openDeleteModal(test)}
-            />
+      {!errorMessage && monitorings.length > 0 ? (
+        <>
+        <Text c="dimmed" size="sm">Kartalarni sichqoncha bilan bosib surib tartiblang.</Text>
+        <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing="lg">
+          {orderedMonitorings.map((monitoring, index) => (
+            <SortableCard key={monitoring.id} id={monitoring.id} dragProps={dragProps}>
+            <Card
+              className={`tile tone-${index % 5} clickable-card tile-in`}
+              radius="xl"
+              p="xl"
+              onClick={() => navigate(`/dashboard/monitorings/${monitoring.id}`)}
+              style={{ cursor: "pointer", "--i": index }}
+            >
+              <Stack gap="md">
+                <Group justify="space-between">
+                  <div className="tile__count"><strong>{monitoring.tests_count || 0}</strong><span>test</span></div>
+                  <Group gap="xs" wrap="nowrap">
+                    <Button
+                      color="red"
+                      variant="light"
+                      radius="xl"
+                      size="compact-md"
+                      aria-label={`${monitoring.title} monitoringini o‘chirish`}
+                      onClick={(event) => { event.stopPropagation(); setMonitoringToDelete(monitoring); }}
+                    >
+                      <IconTrash size={18} />
+                    </Button>
+                    <IconFolder size={28} />
+                  </Group>
+                </Group>
+                <div>
+                  <Title order={4} lineClamp={2}>{monitoring.title}</Title>
+                  <Text c="dimmed" size="sm" mt={6}>Sinf va fanlar bo‘yicha testlar</Text>
+                </div>
+                <Group justify="space-between">
+                  <Badge color="dark" variant="white">{monitoring.tests_count || 0} ta test</Badge>
+                  <Button color="dark" radius="xl" onClick={(event) => { event.stopPropagation(); navigate(`/dashboard/monitorings/${monitoring.id}`); }}>
+                    Ochish
+                  </Button>
+                </Group>
+              </Stack>
+            </Card>
+            </SortableCard>
           ))}
         </SimpleGrid>
+        </>
       ) : null}
 
-      <NativeTestEditModal
-        opened={editModalOpen}
-        test={selectedTest}
-        submitting={submitting}
-        onClose={() => setEditModalOpen(false)}
-        onSubmit={handleUpdate}
-      />
-
+      <Modal opened={monitorModalOpen} onClose={() => setMonitorModalOpen(false)} title="Yangi monitoring ochish" radius="xl" centered>
+        <form onSubmit={handleCreateMonitoring}>
+          <Stack>
+            <TextInput label="Monitoring nomi" placeholder="Masalan: 4-monitoring" value={monitorTitle} onChange={(event) => setMonitorTitle(event.currentTarget.value)} required maxLength={120} />
+            <Group justify="flex-end">
+              <Button variant="light" radius="xl" onClick={() => setMonitorModalOpen(false)} disabled={submitting}>Bekor qilish</Button>
+              <Button type="submit" radius="xl" loading={submitting}>Ochish</Button>
+            </Group>
+          </Stack>
+        </form>
+      </Modal>
       <ConfirmModal
-        opened={deleteModalOpen}
-        title="Testni o‘chirish"
-        message={
-          selectedTest
-            ? `"${selectedTest.title}" testini o‘chirmoqchimisiz? Bu amalni qaytarib bo‘lmaydi.`
-            : ""
-        }
-        confirmLabel="O‘chirish"
-        color="red"
-        loading={submitting}
-        onClose={() => setDeleteModalOpen(false)}
-        onConfirm={handleDelete}
+        opened={Boolean(monitoringToDelete)}
+        title="Monitoringni o‘chirish"
+        message={monitoringToDelete
+          ? `“${monitoringToDelete.title}” ichidagi ${monitoringToDelete.tests_count || 0} ta test, variantlar va tekshiruv natijalari ham butunlay o‘chadi. Davom etasizmi?`
+          : ""}
+        confirmLabel="Monitoring va testlarni o‘chirish"
+        loading={deletingMonitoring}
+        onClose={() => { if (!deletingMonitoring) setMonitoringToDelete(null); }}
+        onConfirm={handleDeleteMonitoring}
       />
     </Stack>
   );

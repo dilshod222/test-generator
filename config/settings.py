@@ -20,16 +20,50 @@ SECRET_KEY = os.getenv(
 
 DEBUG = os.getenv("DEBUG", "True") == "True"
 
+# Telefon bir xil Wi-Fi tarmog'ida kompyuterga ulanishi uchun (192.168.x.x)
+# lokal rejimda barcha hostlarga ruxsat beriladi. Serverda ALLOWED_HOSTS
+# muhit o'zgaruvchisi bilan aniq domen ko'rsatiladi: "mysite.uz,www.mysite.uz".
 ALLOWED_HOSTS = [
-    "127.0.0.1",
-    "localhost",
+    host.strip()
+    for host in os.getenv("ALLOWED_HOSTS", "*" if DEBUG else "127.0.0.1,localhost").split(",")
+    if host.strip()
 ]
 
 CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://localhost:5173",
+
+    "http://127.0.0.1:18753",
+    "http://127.0.0.1:18754",
+    "http://127.0.0.1:18755",
+    "http://127.0.0.1:18756",
+    "http://127.0.0.1:19000",
+
+    "http://localhost:18753",
+    "http://localhost:18754",
+    "http://localhost:18755",
+    "http://localhost:18756",
+    "http://localhost:19000",
 ]
 
+CSRF_TRUSTED_ORIGINS = [
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+
+    "http://127.0.0.1:18753",
+    "http://127.0.0.1:18754",
+    "http://127.0.0.1:18755",
+    "http://127.0.0.1:18756",
+    "http://127.0.0.1:19000",
+
+    "http://localhost:18753",
+    "http://localhost:18754",
+    "http://localhost:18755",
+    "http://localhost:18756",
+    "http://localhost:19000",
+]
+
+CORS_ALLOW_ALL_ORIGINS = True
 # =========================
 # APPLICATIONS
 # =========================
@@ -54,6 +88,9 @@ INSTALLED_APPS = [
 # =========================
 
 MIDDLEWARE = [
+
+    # Serverda butun sayt parol bilan yopiladi (SITE_USERNAME / SITE_PASSWORD).
+    "config.basic_auth.SiteBasicAuthMiddleware",
 
     "corsheaders.middleware.CorsMiddleware",
 
@@ -161,6 +198,22 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 STATICFILES_DIRS = []
 
+# Serverda React (Vite) build shu papkadan beriladi: frontend/dist.
+# Bo'sh bo'lsa — frontend alohida (npm run dev) ishlaydi, eski holat.
+FRONTEND_DIST_DIR = os.getenv("FRONTEND_DIST_DIR", "")
+if FRONTEND_DIST_DIR and Path(FRONTEND_DIST_DIR).is_dir():
+    FRONTEND_DIST_DIR = Path(FRONTEND_DIST_DIR)
+    WHITENOISE_ROOT = FRONTEND_DIST_DIR  # /assets/..., /favicon.svg ...
+else:
+    FRONTEND_DIST_DIR = None
+
+# Telefon rasmlari katta bo'ladi (bir nechta 4-8 MB rasm birdaniga).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 200 * 1024 * 1024
+# Yuklangan fayllar tekshiruv davomida operativ xotirada qoladi.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 200 * 1024 * 1024
+FILE_UPLOAD_HANDLERS = ["django.core.files.uploadhandler.MemoryFileUploadHandler"]
+DATA_UPLOAD_MAX_NUMBER_FILES = 500
+
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
@@ -200,7 +253,31 @@ if not DEBUG:
 
 
 REST_FRAMEWORK = {
+    # `format` javob varaqasining DOCX/PDF turini bildiradi.
+    # DRF bu parametrni renderer format suffix deb talqin qilmasin.
+    "URL_FORMAT_OVERRIDE": None,
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.AllowAny",
     ],
+    # Saytning umumiy paroli (Basic Auth) DRF foydalanuvchi logini deb
+    # tushunilmasligi uchun faqat sessiya autentifikatsiyasi qoldiriladi.
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
 }
+
+import os
+from pathlib import Path
+
+DESKTOP_RUNTIME_DIR = os.environ.get("TEST_GENERATOR_RUNTIME_DIR")
+
+if DESKTOP_RUNTIME_DIR:
+    DESKTOP_RUNTIME_DIR = Path(DESKTOP_RUNTIME_DIR)
+    DESKTOP_DATA_DIR = DESKTOP_RUNTIME_DIR / "data"
+    DESKTOP_MEDIA_DIR = DESKTOP_RUNTIME_DIR / "media"
+
+    DESKTOP_DATA_DIR.mkdir(exist_ok=True)
+    DESKTOP_MEDIA_DIR.mkdir(exist_ok=True)
+
+    DATABASES["default"]["NAME"] = str(DESKTOP_DATA_DIR / "db.sqlite3")
+    MEDIA_ROOT = str(DESKTOP_MEDIA_DIR)

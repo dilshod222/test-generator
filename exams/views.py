@@ -34,8 +34,8 @@ from .forms import (
     WordImportForm,
 AnswerSheetGeneratorForm
 )
-from .models import QuestionSet, Question, GeneratedTest, TestVariant
-from .services import (
+from exams.models import QuestionSet, Question, GeneratedTest, TestVariant
+from exams.services.question_sets import (
     create_generated_test_from_question_set,
     populate_generated_test,
 )
@@ -333,32 +333,28 @@ def generated_test_delete(request, generated_test_id):
 # PDF ANSWER SHEET FUNCTIONS
 # =========================
 
-ANSWER_SHEET_LEFT_RATIO = 0.70
-ANSWER_SHEET_RIGHT_RATIO = 0.30
-ANSWER_SHEET_MAX_COLUMNS = 2
+ANSWER_SHEET_LEFT_RATIO = 0.50
+ANSWER_SHEET_RIGHT_RATIO = 0.50
+ANSWER_SHEET_MAX_COLUMNS = 3
 ANSWER_SHEET_COLUMN_SIZE = 30
 
 
 def make_answer_sheet_columns(question_count, column_size=ANSWER_SHEET_COLUMN_SIZE, max_columns=ANSWER_SHEET_MAX_COLUMNS):
     """
-    1-30 -> 1-column
-    31-60 -> 2-column
-    60 dan oshsa, qolgan savollar 2-column ichida zichroq joylashadi.
+    A5-compatible layout uchun savollarni 30 talik bloklarga ajratadi.
+
+    Muhim: blok kengligi har doim 3 ustunli layout bo‘yicha hisoblanadi.
+    Ya'ni 20 ta savol berilsa ham birinchi blok butun sahifaga cho‘zilmaydi,
+    faqat 1–30 blokining yuqori qismida 1–20 savollar chiqadi.
+    Bu skaner koordinatalarini barqaror ushlab turadi.
     """
-    numbers = list(range(1, question_count + 1))
+
+    safe_count = max(0, min(int(question_count or 0), column_size * max_columns))
+    numbers = list(range(1, safe_count + 1))
     columns = []
 
     for start in range(0, len(numbers), column_size):
         columns.append(numbers[start:start + column_size])
-
-    if len(columns) > max_columns:
-        first_columns = columns[:max_columns - 1]
-        last_column = []
-
-        for extra_column in columns[max_columns - 1:]:
-            last_column.extend(extra_column)
-
-        columns = first_columns + [last_column]
 
     return columns
 
@@ -414,14 +410,38 @@ def draw_bubble(
 
     if fill_inner:
         c.setFillColor(inner_fill_color)
-        c.circle(x, y, radius * 0.58, stroke=0, fill=1)
+        c.circle(x, y, radius * 0.72, stroke=0, fill=1)
 
     c.setFillColor(text_color)
     c.setFont(font_name, font_size)
     c.drawCentredString(x, y - 2.4, str(label))
 
 
-def draw_student_box(c, x, y_top, width, height, label, red):
+def draw_fitted_center_text(c, text, x_center, y, max_width, font_name="Helvetica-Bold", max_font_size=10, min_font_size=6):
+    text = str(text or "").strip()
+
+    if not text:
+        return
+
+    font_size = max_font_size
+
+    while font_size > min_font_size and c.stringWidth(text, font_name, font_size) > max_width:
+        font_size -= 0.5
+
+    if c.stringWidth(text, font_name, font_size) > max_width:
+        while text and c.stringWidth(text + "...", font_name, font_size) > max_width:
+            text = text[:-1]
+        text = text + "..." if text else ""
+
+    if not text:
+        return
+
+    c.setFillColor(colors.black)
+    c.setFont(font_name, font_size)
+    c.drawCentredString(x_center, y, text)
+
+
+def draw_student_box(c, x, y_top, width, height, label, red, value=None):
     y_bottom = y_top - height
 
     c.setStrokeColor(red)
@@ -432,219 +452,84 @@ def draw_student_box(c, x, y_top, width, height, label, red):
     c.setFont("Helvetica", 8)
     c.drawCentredString(x + width / 2, y_top - 12, label)
 
+    if value:
+        draw_fitted_center_text(
+            c=c,
+            text=value,
+            x_center=x + width / 2,
+            y=y_top - height + 13,
+            max_width=width - 16,
+            font_name="Helvetica-Bold",
+            max_font_size=9.5,
+            min_font_size=6.0,
+        )
+
     return y_bottom
 
-def build_answer_sheet_pdf(variant, question_count):
+
+def get_fixed_digit_string(value, digit_count):
     """
-    Eski chiroyli titul varaq dizayni:
-    - chap tomonda javoblar;
-    - 1–30 bitta ustun, 31–60 ikkinchi ustun;
-    - o‘ng tomonda variant raqami;
-    - variant raqami bo‘lsa avtomatik bo‘yaladi;
-    - variant raqami bo‘lmasa o‘quvchi qo‘lda bo‘yaydi;
-    - Familiya / Ism / Sinf / Guruh joylari keng va tartibli.
+    OMR uchun raqamni qat'iy xonali stringga keltiradi.
+
+    Misollar:
+    - digit_count=3: 1 -> 001
+    - digit_count=4: 1 -> 0001, 1582 -> 1582
     """
 
-    buffer = BytesIO()
+    if value in [None, ""]:
+        return None
 
-    page_width, page_height = A4
-    c = canvas.Canvas(buffer, pagesize=A4)
+    try:
+        number = int(value)
+    except Exception:
+        return None
 
-    red = colors.Color(0.78, 0.12, 0.12)
-    blue_fill = colors.Color(0.10, 0.16, 0.52)
+    if number < 0:
+        return None
 
-    # Variant raqami ixtiyoriy.
-    variant_number_raw = getattr(variant, "variant_number", None)
+    number = number % (10 ** digit_count)
 
-    auto_mark_variant = False
-    variant_digits = None
+    return f"{number:0{digit_count}d}"
 
-    if variant_number_raw not in [None, ""]:
-        try:
-            variant_number_int = int(variant_number_raw)
 
-            if variant_number_int > 0:
-                auto_mark_variant = True
-                variant_digits = f"{variant_number_int % 1000:03d}"
+def draw_numeric_omr_grid(
+    c,
+    x,
+    top_y,
+    width,
+    title,
+    headers,
+    selected_digits,
+    red,
+    blue_fill,
+    section_height,
+    note,
+):
+    """
+    Variant/ID kabi raqamli OMR blokini chizadi.
+    Variant bloki 3 xonali, ID bloki 4 xonali bo'lishi mumkin.
+    """
 
-        except Exception:
-            auto_mark_variant = False
-            variant_digits = None
-
-    margin = 26
-    top = page_height - 24
-    bottom = 24
-
-    # =========================
-    # TITLE
-    # =========================
-    c.setStrokeColor(red)
-    c.setFillColor(red)
-
-    c.setFont("Helvetica-Bold", 17)
-    c.drawCentredString(page_width / 2, top - 2, "JAVOBLAR VARAQASI")
-
-    c.setFont("Helvetica", 8.5)
-    c.drawCentredString(page_width / 2, top - 16, "Titul varaq / Answer sheet")
-
-    # =========================
-    # MAIN SHEET FRAME
-    # =========================
-    sheet_top = top - 34
-    sheet_bottom = bottom
-    sheet_height = sheet_top - sheet_bottom
-
-    left_x = margin
-    right_x = page_width - margin
-    main_width = right_x - left_x
-
-    # Eski chiroyli nisbat: chap qism keng, o‘ng panel yetarli joyli.
-    left_width = main_width * 0.72
-    right_width = main_width * 0.28
-
-    left_zone_x = left_x
-    right_zone_x = left_x + left_width
-
-    c.setStrokeColor(red)
-    c.setLineWidth(1.6)
-
-    c.rect(left_x, sheet_bottom, main_width, sheet_height, stroke=1, fill=0)
-    c.line(right_zone_x, sheet_bottom, right_zone_x, sheet_top)
-
-    # Yuqoridagi bo‘sh header qatori
-    top_blank_h = 18
-    c.line(left_x, sheet_top - top_blank_h, right_x, sheet_top - top_blank_h)
-
-    # =========================
-    # LEFT SIDE — ANSWERS
-    # =========================
-    columns = make_answer_sheet_columns(
-        question_count,
-        column_size=30,
-        max_columns=2,
-    )
-
-    if not columns:
-        columns = [[]]
-
-    col_count = len(columns)
-    col_width = left_width / col_count
-
-    instruction_height = 24
-    answer_area_top = sheet_top - top_blank_h
-    answer_area_bottom = sheet_bottom + instruction_height
-    answer_area_height = answer_area_top - answer_area_bottom
-
-    c.line(
-        left_zone_x,
-        sheet_bottom + instruction_height,
-        right_zone_x,
-        sheet_bottom + instruction_height,
-    )
-
-    c.setFont("Helvetica", 7.5)
-    c.setFillColor(red)
-    c.drawCentredString(
-        left_zone_x + left_width / 2,
-        sheet_bottom + 8,
-        "Har bir savol uchun faqat bitta javobni to‘liq bo‘yang."
-    )
-
-    for col_index, column_numbers in enumerate(columns):
-        col_x = left_zone_x + col_index * col_width
-
-        if col_index > 0:
-            c.line(col_x, answer_area_bottom, col_x, answer_area_top)
-
-        row_count = max(len(column_numbers), 1)
-        available_height = answer_area_height - 10
-        row_gap = min(18, available_height / row_count)
-
-        start_y = answer_area_top - 15
-
-        for row_index, number in enumerate(column_numbers):
-            y = start_y - row_index * row_gap
-
-            c.setFillColor(red)
-            c.setFont("Helvetica-Bold", 8)
-            c.drawRightString(col_x + 20, y - 3, str(number))
-
-            bubble_start_x = col_x + 36
-            bubble_gap = 22
-
-            draw_bubble(
-                c,
-                bubble_start_x,
-                y,
-                "A",
-                radius=6.8,
-                stroke_color=red,
-                line_width=1.1,
-            )
-
-            draw_bubble(
-                c,
-                bubble_start_x + bubble_gap,
-                y,
-                "B",
-                radius=6.8,
-                stroke_color=red,
-                line_width=1.1,
-            )
-
-            draw_bubble(
-                c,
-                bubble_start_x + bubble_gap * 2,
-                y,
-                "C",
-                radius=6.8,
-                stroke_color=red,
-                line_width=1.1,
-            )
-
-            draw_bubble(
-                c,
-                bubble_start_x + bubble_gap * 3,
-                y,
-                "D",
-                radius=6.8,
-                stroke_color=red,
-                line_width=1.1,
-            )
-
-    # =========================
-    # RIGHT SIDE — VARIANT NUMBER
-    # =========================
-    rx = right_zone_x
-    rw = right_width
-
-    variant_top = sheet_top - top_blank_h
-
-    # Muhim tuzatish:
-    # Oldingi versiyada bu blok pastdan siqilib qolgan edi.
-    # Endi grid 0–9 raqamlarni to‘liq sig‘diradi.
-    variant_section_height = 305
-    variant_bottom = variant_top - variant_section_height
+    digit_count = len(headers)
+    bottom_y = top_y - section_height
 
     c.setStrokeColor(red)
     c.setLineWidth(1.4)
-    c.line(rx, variant_bottom, rx + rw, variant_bottom)
+    c.line(x, bottom_y, x + width, bottom_y)
 
     c.setFillColor(red)
-    c.setFont("Helvetica-Bold", 12)
-    c.drawCentredString(rx + rw / 2, variant_top - 18, "Variant raqami")
+    c.setFont("Helvetica-Bold", 11)
+    c.drawCentredString(x + width / 2, top_y - 16, title)
 
-    grid_left = rx + 12
-    grid_right = rx + rw - 12
+    grid_left = x + 10
+    grid_right = x + width - 10
     grid_width = grid_right - grid_left
-    digit_col_width = grid_width / 3
+    digit_col_width = grid_width / digit_count
 
-    grid_top = variant_top - 42
+    grid_top = top_y - 36
+    grid_bottom = bottom_y + 34
 
-    # Grid pastki chizig‘i 9-raqamdan pastda turadi.
-    grid_bottom = variant_bottom + 48
-
-    c.setLineWidth(1.0)
+    c.setLineWidth(0.9)
     c.rect(
         grid_left,
         grid_bottom,
@@ -654,144 +539,334 @@ def build_answer_sheet_pdf(variant, question_count):
         fill=0,
     )
 
-    header_y = grid_top - 18
+    header_y = grid_top - 14
     c.line(grid_left, header_y, grid_right, header_y)
 
-    for i in range(1, 3):
-        x = grid_left + digit_col_width * i
-        c.line(x, grid_bottom, x, grid_top)
+    for i in range(1, digit_count):
+        line_x = grid_left + digit_col_width * i
+        c.line(line_x, grid_bottom, line_x, grid_top)
 
-    c.setFont("Helvetica-Bold", 7)
+    c.setFont("Helvetica-Bold", 6.2)
     c.setFillColor(red)
-    c.drawCentredString(grid_left + digit_col_width * 0.5, grid_top - 12, "Yuzlik")
-    c.drawCentredString(grid_left + digit_col_width * 1.5, grid_top - 12, "O‘nlik")
-    c.drawCentredString(grid_left + digit_col_width * 2.5, grid_top - 12, "Birlik")
 
-    row_start_y = header_y - 16
-    row_gap = 18
+    for index, header in enumerate(headers):
+        c.drawCentredString(
+            grid_left + digit_col_width * (index + 0.5),
+            grid_top - 10,
+            header,
+        )
 
-    if auto_mark_variant and variant_digits:
-        selected_digits = [
-            int(variant_digits[0]),
-            int(variant_digits[1]),
-            int(variant_digits[2]),
-        ]
-    else:
-        selected_digits = [None, None, None]
+    row_start_y = header_y - 12
+    row_gap = min(15.0, (row_start_y - grid_bottom - 8) / 9)
 
     for digit in range(10):
         y = row_start_y - digit * row_gap
 
-        draw_bubble(
-            c,
-            grid_left + digit_col_width * 0.5,
-            y,
-            digit,
-            radius=6.4,
-            stroke_color=red,
-            fill_inner=(digit == selected_digits[0]),
-            inner_fill_color=blue_fill,
-            line_width=1.1,
-        )
+        for col_index in range(digit_count):
+            selected_digit = None
 
-        draw_bubble(
-            c,
-            grid_left + digit_col_width * 1.5,
-            y,
-            digit,
-            radius=6.4,
-            stroke_color=red,
-            fill_inner=(digit == selected_digits[1]),
-            inner_fill_color=blue_fill,
-            line_width=1.1,
-        )
+            if selected_digits and col_index < len(selected_digits):
+                try:
+                    selected_digit = int(selected_digits[col_index])
+                except Exception:
+                    selected_digit = None
 
-        draw_bubble(
-            c,
-            grid_left + digit_col_width * 2.5,
-            y,
-            digit,
-            radius=6.4,
-            stroke_color=red,
-            fill_inner=(digit == selected_digits[2]),
-            inner_fill_color=blue_fill,
-            line_width=1.1,
-        )
+            draw_bubble(
+                c,
+                grid_left + digit_col_width * (col_index + 0.5),
+                y,
+                digit,
+                radius=5.7,
+                stroke_color=red,
+                fill_inner=(digit == selected_digit),
+                inner_fill_color=blue_fill,
+                line_width=1.0,
+                font_size=6.4,
+            )
 
-    c.setFont("Helvetica", 7)
+    c.setFont("Helvetica", 6.3)
     c.setFillColor(red)
+    c.drawCentredString(x + width / 2, bottom_y + 13, note)
 
-    if auto_mark_variant and variant_digits:
-        variant_note = f"Ushbu varaq uchun {variant_digits} belgilangan"
-    else:
-        variant_note = "Variant raqamini qo‘lda bo‘yang"
+    return bottom_y
 
-    # Izoh grid pastida, alohida joyda turadi.
-    c.drawCentredString(
-        rx + rw / 2,
-        variant_bottom + 18,
-        variant_note,
+def split_student_full_name(student_full_name):
+    student_full_name = " ".join(str(student_full_name or "").split())
+
+    if not student_full_name:
+        return "", ""
+
+    parts = student_full_name.split(" ", 1)
+    family_name = parts[0].strip()
+    first_name = parts[1].strip() if len(parts) > 1 else ""
+
+    return family_name, first_name
+
+
+def build_answer_sheet_pdf(variant, question_count, id_number=None, student_full_name=None):
+    """
+    A5/A4 OMR javoblar varaqasi — answer-sheet download uchun yangi layout.
+
+    Muhim:
+    - Katta "JAVOBLAR VARAQASI" title olib tashlandi.
+    - O'quvchi ma'lumotlari, ID raqami va Variant raqami yuqoriga ko'chirildi.
+    - O'quvchi qo'lda yozishi uchun ma'lumotlar bloki balandroq qilindi.
+    - Pastdagi instruction/registration belgilar olib tashlandi.
+    - A/B/C/D bubble o'lchamlari oldingi yoqqan o'lchamda qoldirildi.
+    """
+
+    buffer = BytesIO()
+
+    page_width, page_height = A4
+    c = canvas.Canvas(buffer, pagesize=A4)
+
+    red = colors.Color(0.86, 0.05, 0.05)
+    blue_fill = colors.Color(0.10, 0.16, 0.52)
+
+    variant_number_raw = getattr(variant, "variant_number", None)
+    variant_digits = get_fixed_digit_string(variant_number_raw, 3)
+
+    # Default holat:
+    # - o'quvchi ro'yxati / alohida ID berilmasa, ID = Variant bo'ladi;
+    # - masalan Variant 7 -> Variant 007, ID 0007 avtomatik bo'yaladi.
+    #
+    # Maxsus holat:
+    # - o'quvchi ro'yxati bilan id_number berilsa, ID alohida olinadi;
+    # - variant_number va id_number har xil bo'lishi mumkin.
+    effective_id_number = id_number
+    if effective_id_number in [None, ""]:
+        effective_id_number = variant_number_raw
+
+    id_digits = get_fixed_digit_string(effective_id_number, 4)
+    family_name, first_name = split_student_full_name(student_full_name)
+
+    try:
+        question_count = int(question_count or 90)
+    except Exception:
+        question_count = 90
+
+    question_count = max(1, min(question_count, 90))
+
+    # Virtual reference canvas. Bu sxema faqat varaqani yuklash/generation uchun.
+    V_W = 1053.0
+    V_H = 1494.0
+    sx = page_width / V_W
+    sy = page_height / V_H
+
+    def px(x):
+        return x * sx
+
+    def py(y):
+        return page_height - y * sy
+
+    def fs(size_px):
+        return size_px * sy
+
+    def line(x1, y1, x2, y2, width_px=1.4):
+        c.setStrokeColor(red)
+        c.setLineWidth(width_px * sy)
+        c.line(px(x1), py(y1), px(x2), py(y2))
+
+    def rounded_rect(x1, y1, x2, y2, width_px=1.35, radius_px=7):
+        c.setStrokeColor(red)
+        c.setLineWidth(width_px * sy)
+        c.roundRect(
+            px(x1),
+            py(y2),
+            (x2 - x1) * sx,
+            (y2 - y1) * sy,
+            radius_px * sy,
+            stroke=1,
+            fill=0,
+        )
+
+    def text_center(x, y, text, font_name="Helvetica-Bold", size_px=20, color=None):
+        if color is None:
+            color = red
+        c.setFillColor(color)
+        c.setFont(font_name, fs(size_px))
+        c.drawCentredString(px(x), py(y) - fs(size_px) * 0.36, str(text))
+
+    def text_left(x, y, text, font_name="Helvetica-Bold", size_px=14, color=None):
+        if color is None:
+            color = red
+        c.setFillColor(color)
+        c.setFont(font_name, fs(size_px))
+        c.drawString(px(x), py(y) - fs(size_px) * 0.35, str(text))
+
+    def text_right(x, y, text, font_name="Helvetica-Bold", size_px=14, color=None):
+        if color is None:
+            color = red
+        c.setFillColor(color)
+        c.setFont(font_name, fs(size_px))
+        c.drawRightString(px(x), py(y) - fs(size_px) * 0.35, str(text))
+
+    def bubble(x, y, label, radius_px=14.6, font_px=17.5, selected=False):
+        draw_bubble(
+            c,
+            px(x),
+            py(y),
+            label,
+            radius=radius_px * sy,
+            stroke_color=red,
+            fill_inner=selected,
+            inner_fill_color=blue_fill,
+            line_width=1.45 * sy,
+            font_size=fs(font_px),
+        )
+
+    # ========================================================
+    # TOP AREA: STUDENT INFO + ID/VARIANT
+    # ========================================================
+    top_y1 = 18
+    top_y2 = 326
+
+    info_x1 = 22
+    info_x2 = 452
+    num_x1 = 470
+    num_x2 = 1031
+
+    rounded_rect(info_x1, top_y1, info_x2, top_y2, width_px=1.45, radius_px=7)
+    rounded_rect(num_x1, top_y1, num_x2, top_y2, width_px=1.45, radius_px=7)
+
+    # Student info: balandroq, oddiy odam A5 da ham yozishi uchun.
+    text_center((info_x1 + info_x2) / 2, 45, "O'quvchi ma'lumotlari", "Helvetica-Bold", 17)
+
+    def student_line(label, y, value=""):
+        label_x = info_x1 + 28
+        line_start = info_x1 + 128
+        line_end = info_x2 - 28
+
+        text_left(label_x, y - 5, label, "Helvetica-Bold", 16)
+        line(line_start, y, line_end, y, width_px=1.1)
+
+        if value:
+            c.setFillColor(colors.black)
+            c.setFont("Helvetica-Bold", fs(24))
+            c.drawCentredString(
+                px((line_start + line_end) / 2),
+                py(y) + fs(24) * 0.13,
+                str(value)[:24],
+            )
+
+    student_line("Familya", 95, family_name)
+    student_line("Ism", 155, first_name)
+    student_line("Sinfi", 215)
+    student_line("Guruh", 275)
+
+    # ID/Variant: tepada, bubble'lar oldingi katta o'lchamda.
+    digit_radius = 12.8
+
+    def draw_horizontal_omr_rows(title, title_y, labels, row_ys, selected_text=None):
+        text_center((num_x1 + num_x2) / 2, title_y, title, "Helvetica-Bold", 16)
+
+        selected_digits = None
+        if selected_text:
+            selected_digits = [int(ch) for ch in selected_text]
+
+        label_x = num_x1 + 70
+        digits_left = num_x1 + 125
+        digits_right = num_x2 - 28
+        digit_xs = [
+            digits_left + i * ((digits_right - digits_left) / 9.0)
+            for i in range(10)
+        ]
+
+        for place_index, (place_label, y) in enumerate(zip(labels, row_ys)):
+            text_right(label_x, y, place_label, "Helvetica-Bold", 13)
+
+            for digit, x in enumerate(digit_xs):
+                selected = bool(
+                    selected_digits
+                    and place_index < len(selected_digits)
+                    and selected_digits[place_index] == digit
+                )
+
+                bubble(
+                    x,
+                    y,
+                    digit,
+                    radius_px=digit_radius,
+                    font_px=13.3,
+                    selected=selected,
+                )
+
+    draw_horizontal_omr_rows(
+        title="ID raqami",
+        title_y=42,
+        labels=["Ming", "Yuz", "O'n", "Bir"],
+        row_ys=[75, 107, 139, 171],
+        selected_text=id_digits,
     )
 
-    # =========================
-    # STUDENT INFO AREA
-    # =========================
-    info_top = variant_bottom
+    line(num_x1 + 18, 191, num_x2 - 18, 191, width_px=1.0)
 
-    info_title_h = 40
-    name_box_h = 62
-    small_box_h = 54
-
-    c.setStrokeColor(red)
-    c.setLineWidth(1.4)
-    c.line(rx, info_top - info_title_h, rx + rw, info_top - info_title_h)
-
-    c.setFillColor(colors.black)
-    c.setFont("Helvetica-Bold", 9)
-    c.drawCentredString(rx + rw / 2, info_top - 16, "O‘quvchi tomonidan")
-    c.drawCentredString(rx + rw / 2, info_top - 30, "to‘ldiriladi")
-
-    y_top = info_top - info_title_h
-
-    y_top = draw_student_box(
-        c=c,
-        x=rx,
-        y_top=y_top,
-        width=rw,
-        height=name_box_h,
-        label="Familiya",
-        red=red,
+    draw_horizontal_omr_rows(
+        title="Variant raqami",
+        title_y=214,
+        labels=["Yuz", "O'n", "Bir"],
+        row_ys=[245, 276, 307],
+        selected_text=variant_digits,
     )
 
-    y_top = draw_student_box(
-        c=c,
-        x=rx,
-        y_top=y_top,
-        width=rw,
-        height=name_box_h,
-        label="Ism",
-        red=red,
-    )
+    # ========================================================
+    # ANSWER PANELS: 1-30, 31-60, 61-90
+    # ========================================================
+    panel_top = 348
+    panel_bottom = 1478
+    panel_left = 22
+    panel_gap = 15
+    panel_w = (1053 - panel_left * 2 - panel_gap * 2) / 3
+    header_h = 50
 
-    y_top = draw_student_box(
-        c=c,
-        x=rx,
-        y_top=y_top,
-        width=rw,
-        height=small_box_h,
-        label="Sinf",
-        red=red,
-    )
+    marker_size = 13
+    number_rel_x = 48
+    bubble_rel_xs = [112, 172, 232, 292]
 
-    y_top = draw_student_box(
-        c=c,
-        x=rx,
-        y_top=y_top,
-        width=rw,
-        height=small_box_h,
-        label="Guruh",
-        red=red,
-    )
+    row_start_y = panel_top + header_h + 21
+    row_gap = (panel_bottom - 25 - row_start_y) / 29.0
+
+    for col_index in range(3):
+        x1 = panel_left + col_index * (panel_w + panel_gap)
+        x2 = x1 + panel_w
+
+        rounded_rect(x1, panel_top, x2, panel_bottom, width_px=1.45, radius_px=7)
+        line(x1, panel_top + header_h, x2, panel_top + header_h, width_px=1.35)
+
+        c.setFillColor(red)
+        c.rect(
+            px(x1 + 38),
+            py(panel_top + 26) - marker_size * sy / 2,
+            marker_size * sx,
+            marker_size * sy,
+            stroke=0,
+            fill=1,
+        )
+
+        for label, rel_x in zip(["A", "B", "C", "D"], bubble_rel_xs):
+            text_center(x1 + rel_x, panel_top + 29, label, "Helvetica-Bold", 24)
+
+        start_question = col_index * 30 + 1
+
+        for row_index in range(30):
+            question_number = start_question + row_index
+
+            if question_number > question_count:
+                continue
+
+            y = row_start_y + row_index * row_gap
+
+            text_right(x1 + number_rel_x + 7, y, question_number, "Helvetica", 18)
+
+            for label, rel_x in zip(["A", "B", "C", "D"], bubble_rel_xs):
+                bubble(
+                    x1 + rel_x,
+                    y,
+                    label,
+                    radius_px=14.6,
+                    font_px=17.5,
+                    selected=False,
+                )
 
     c.showPage()
     c.save()
@@ -800,7 +875,7 @@ def build_answer_sheet_pdf(variant, question_count):
     return buffer
 
 
-def build_answer_sheet_image(variant, question_count):
+def build_answer_sheet_image(variant, question_count, id_number=None, student_full_name=None):
     """
     PDF answer sheet'ni PNG rasmga aylantiradi.
     Variant raqami PDF chizilayotgan paytda avtomatik bo'yaladi.
@@ -808,6 +883,8 @@ def build_answer_sheet_image(variant, question_count):
     pdf_buffer = build_answer_sheet_pdf(
         variant=variant,
         question_count=question_count,
+        id_number=id_number,
+        student_full_name=student_full_name,
     )
 
     pdf_bytes = pdf_buffer.getvalue()
@@ -1364,7 +1441,7 @@ def question_set_import_word(request):
         }
     )
 
-def build_standalone_answer_sheet_docx(variant_number, question_count):
+def build_standalone_answer_sheet_docx(variant_number, question_count, id_number=None, student_full_name=None):
     """
     Alohida bitta titul/javoblar varaqasini Word fayl sifatida yaratadi.
 
@@ -1392,6 +1469,8 @@ def build_standalone_answer_sheet_docx(variant_number, question_count):
     image_buffer = build_answer_sheet_image(
         variant=fake_variant,
         question_count=question_count,
+        id_number=id_number,
+        student_full_name=student_full_name,
     )
 
     paragraph = document.add_paragraph()

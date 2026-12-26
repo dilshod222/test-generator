@@ -1,7 +1,7 @@
 
 from django import forms
 
-from .models import QuestionSet, Question, GeneratedTest
+from exams.models import QuestionSet, Question, GeneratedTest
 
 
 class QuestionSetForm(forms.ModelForm):
@@ -181,13 +181,13 @@ class WordImportForm(forms.Form):
         question_count = forms.IntegerField(
             label="Savollar soni",
             min_value=1,
-            max_value=60,
-            initial=30,
+            max_value=90,
+            initial=90,
             widget=forms.NumberInput(attrs={
                 "class": "form-control",
-                "placeholder": "Masalan: 30 yoki 60",
+                "placeholder": "Masalan: 30, 60 yoki 90",
             }),
-            help_text="1–30 bitta ustun, 31–60 ikkita ustun bo‘lib chiqadi."
+            help_text="1–30 bitta ustun, 31–60 ikkita, 61–90 uchta ustun bo‘lib chiqadi."
         )
 
 
@@ -210,11 +210,11 @@ class AnswerSheetGeneratorForm(forms.Form):
     question_count = forms.IntegerField(
         label="Savollar soni",
         min_value=1,
-        max_value=60,
-        initial=30,
+        max_value=90,
+        initial=90,
         widget=forms.NumberInput(attrs={
             "class": "form-control",
-            "placeholder": "Masalan: 30 yoki 60",
+            "placeholder": "Masalan: 30, 60 yoki 90",
         }),
-        help_text="1–30 bitta ustun, 31–60 ikkita ustun bo‘lib chiqadi."
+        help_text="1–30 bitta ustun, 31–60 ikkita, 61–90 uchta ustun bo‘lib chiqadi."
     )

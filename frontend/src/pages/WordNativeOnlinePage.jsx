@@ -1,3 +1,5 @@
+import { formatAnswerKey } from "../utils/answerKey";
+import DashboardBreadcrumbs from "../components/ui/DashboardBreadcrumbs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -165,7 +167,7 @@ function VariantSelectView({ data, loading, error, onOpenVariant }) {
         p="xl"
         withBorder
         style={{
-          background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 100%)",
+          background: "#ffffff",
         }}
       >
         <Group justify="space-between" align="flex-start" gap="lg">
@@ -204,7 +206,7 @@ function VariantSelectView({ data, loading, error, onOpenVariant }) {
                     width: 48,
                     height: 48,
                     borderRadius: 24,
-                    background: "#228be6",
+                    background: "var(--graphite)",
                     color: "white",
                     display: "flex",
                     alignItems: "center",
@@ -328,20 +330,20 @@ function QuestionNavigator({ questions, answers, currentIndex, onSelect }) {
             const key = String(question.number);
             const answered = Boolean(answers[key]);
 
-            let background = "#f1f3f5";
-            let color = "#212529";
-            let border = "1px solid #e9ecef";
+            let background = "var(--paper-2)";
+            let color = "var(--graphite)";
+            let border = "1px solid var(--line)";
 
             if (answered) {
-              background = "#228be6";
+              background = "var(--ink)";
               color = "white";
-              border = "1px solid #228be6";
+              border = "1px solid var(--ink)";
             }
 
             if (index === currentIndex) {
-              background = "#212529";
+              background = "var(--graphite)";
               color = "white";
-              border = "1px solid #212529";
+              border = "2px solid var(--graphite)";
             }
 
             return (
@@ -351,7 +353,7 @@ function QuestionNavigator({ questions, answers, currentIndex, onSelect }) {
                 style={{
                   width: 38,
                   height: 38,
-                  borderRadius: 10,
+                  borderRadius: 19,
                   background,
                   color,
                   border,
@@ -579,7 +581,7 @@ function ResultPanel({ result, onRestart }) {
 
                     <Text size="sm">
                       Siz: <b>{item.selected_answer || "-"}</b> / To‘g‘ri:{" "}
-                      <b>{item.correct_answer}</b>
+                      <b>{formatAnswerKey(item.correct_answer)}</b>
                     </Text>
                   </Group>
 
@@ -877,6 +879,7 @@ export default function WordNativeOnlinePage() {
   if (result) {
     return (
       <Container size="xl" py="xl">
+        <DashboardBreadcrumbs testId={testId} current="Online test natijasi" />
         <ResultPanel result={result} onRestart={restart} />
       </Container>
     );
@@ -885,12 +888,13 @@ export default function WordNativeOnlinePage() {
   return (
     <Container size="xl" py="xl">
       <Stack gap="xl">
+        <DashboardBreadcrumbs testId={testId} current="Online test" />
         <Paper
           radius="xl"
           p="xl"
           withBorder
           style={{
-            background: "linear-gradient(135deg, #f7fbff 0%, #ffffff 100%)",
+            background: "#ffffff",
           }}
         >
           <Group justify="space-between" align="flex-start" gap="lg">

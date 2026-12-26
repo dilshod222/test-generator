@@ -1,64 +1,83 @@
-import {
-  Badge,
-  Box,
-  Button,
-  Card,
-  Group,
-  Stack,
-  Text,
-  ThemeIcon,
-  Title,
-} from "@mantine/core";
-import {
-  IconEdit,
-  IconEye,
-  IconListCheck,
-  IconTrash,
-} from "@tabler/icons-react";
+import { ActionIcon, Badge, Box, Button, Card, Group, Menu, Stack, Text, Title } from "@mantine/core";
+import { IconArchive, IconDownload, IconEdit, IconEye, IconFileText, IconFileTypePdf, IconTrash } from "@tabler/icons-react";
 
 import ActionButton from "../ui/ActionButton";
 
 export default function NativeTestCard({
   test,
+  tone = 0,
   onOpen,
   onEdit,
   onDelete,
+  onDownloadZip,
+  onDownloadQuestions,
+  onDownloadQuestionsOnly,
+  onDownloadAnswerSheets,
 }) {
   function stopAndRun(event, callback) {
     event.stopPropagation();
     callback();
   }
 
+  const variantCount = test.variant_count || test.variants_count || 0;
+
   return (
     <Card
-      className="glass-card clickable-card fade-in-up"
+      className={`tile tone-${tone % 5} clickable-card tile-in`}
       radius="xl"
-      p="lg"
+      p="xl"
       onClick={onOpen}
-      style={{ cursor: "pointer" }}
+      style={{ cursor: "pointer", "--i": tone }}
     >
       <Stack gap="md">
-        <Group justify="space-between" align="flex-start">
-          <ThemeIcon
-            size={48}
-            radius="xl"
-            variant="gradient"
-            gradient={{ from: "indigo", to: "cyan" }}
-          >
-            <IconListCheck size={24} />
-          </ThemeIcon>
+        <Group justify="space-between" align="flex-start" wrap="nowrap">
+          <div className="tile__count">
+            <strong>{test.question_count || 0}</strong>
+            <span>savol</span>
+          </div>
 
-          <Group gap={6}>
+          <Group gap={6} wrap="nowrap">
+            <Menu position="bottom-end" shadow="md" withinPortal>
+              <Menu.Target>
+                <ActionIcon
+                  size="lg"
+                  radius="xl"
+                  color="teal"
+                  variant="white"
+                  aria-label="Yuklab olish"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <IconDownload size={18} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
+                <Menu.Item leftSection={<IconFileTypePdf size={17} />} onClick={(event) => stopAndRun(event, onDownloadQuestions)}>
+                  Barcha savollarni titul bilan PDF yuklash
+                </Menu.Item>
+                <Menu.Item leftSection={<IconFileTypePdf size={17} />} onClick={(event) => stopAndRun(event, onDownloadQuestionsOnly)}>
+                  Barcha savollarni titulsiz PDF yuklash
+                </Menu.Item>
+                <Menu.Item leftSection={<IconFileText size={17} />} onClick={(event) => stopAndRun(event, onDownloadAnswerSheets)}>
+                  Titul varaqlarini PDF yuklab olish
+                </Menu.Item>
+                <Menu.Divider />
+                <Menu.Item leftSection={<IconArchive size={17} />} onClick={(event) => stopAndRun(event, onDownloadZip)}>
+                  ZIP qilib yuklab olish
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
             <ActionButton
               label="Ochish"
-              color="blue"
+              color="dark"
+              variant="white"
               icon={<IconEye size={18} />}
               onClick={(event) => stopAndRun(event, onOpen)}
             />
 
             <ActionButton
               label="Tahrirlash"
-              color="yellow"
+              color="dark"
+              variant="white"
               icon={<IconEdit size={18} />}
               onClick={(event) => stopAndRun(event, onEdit)}
             />
@@ -66,6 +85,7 @@ export default function NativeTestCard({
             <ActionButton
               label="O‘chirish"
               color="red"
+              variant="white"
               icon={<IconTrash size={18} />}
               onClick={(event) => stopAndRun(event, onDelete)}
             />
@@ -77,27 +97,23 @@ export default function NativeTestCard({
             {test.title}
           </Title>
 
-          <Text c="dimmed" size="sm" lineClamp={1} mt={4}>
+          <Text c="dimmed" size="sm" lineClamp={1} mt={6}>
             {test.subject || "Fan kiritilmagan"}
           </Text>
         </Box>
 
         <Group gap="xs">
-          <Badge color="blue" variant="light">
-            {test.question_count || 0} savol
+          <Badge color="dark" variant="white">
+            {variantCount} variant
           </Badge>
 
-          <Badge variant="light">
-            {test.variant_count || test.variants_count || 0} variant
-          </Badge>
-
-          <Badge color={test.include_answer_sheet ? "green" : "gray"} variant="light">
+          <Badge color="dark" variant="white">
             {test.include_answer_sheet ? "Javob varaqasi bor" : "Varaqasiz"}
           </Badge>
         </Group>
 
         <Button
-          variant="light"
+          color="dark"
           fullWidth
           radius="xl"
           onClick={(event) => stopAndRun(event, onOpen)}

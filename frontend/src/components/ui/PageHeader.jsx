@@ -6,12 +6,17 @@ export default function PageHeader({
   rightSection,
 }) {
   return (
-    <Group justify="space-between" align="flex-start" gap="lg">
-      <Box>
+    <Group
+      className="page-header"
+      justify="space-between"
+      align="flex-end"
+      gap="lg"
+    >
+      <Box maw={640}>
         <Title order={2}>{title}</Title>
 
         {description ? (
-          <Text c="dimmed" mt={4}>
+          <Text c="dimmed" mt={6}>
             {description}
           </Text>
         ) : null}
