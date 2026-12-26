@@ -18,15 +18,35 @@ def send(chat, text, buttons=None):
     payload = {"chat_id": chat, "text": text}
     if buttons:
         payload["reply_markup"] = {"inline_keyboard": [
-            [{"text": label, "callback_data": data}] for label, data in buttons
+            [{"text": label, "callback_data": data}] for label, data in [*buttons, ("Bosh menyu", "menu")]
         ]}
     bot_call("sendMessage", payload)
 
 
 def menu(chat):
-    send(chat, "Test Generator. Kerakli bo‘limni tanlang.", [
-        ("Test yaratish", "create"), ("Javoblarni tekshirish", "check"),
-    ])
+    bot_call("sendMessage", {
+        "chat_id": chat, "text": "Test Generator. Kerakli bo‘limni tanlang.",
+        "reply_markup": {"keyboard": [
+            [{"text": "Test yaratish"}, {"text": "Javoblarni tekshirish"}],
+            [{"text": "Bosh menyu"}],
+        ], "resize_keyboard": True, "is_persistent": True},
+    })
+
+
+def select_tests(chat, page=0):
+    tests = available_tests(chat)
+    page = max(0, min(page, max(0, (len(tests) - 1) // 8)))
+    if not tests:
+        send(chat, "Hozircha test yo‘q. Avval test yarating.")
+        menu(chat)
+        return
+    buttons = [((t["monitoring"] + " " + t["title"]).strip()[:45], f'test:{t["id"]}')
+               for t in tests[page * 8:(page + 1) * 8]]
+    if page:
+        buttons.append(("← Oldingi", f"page:{page - 1}"))
+    if (page + 1) * 8 < len(tests):
+        buttons.append(("Keyingi →", f"page:{page + 1}"))
+    send(chat, f"Testni tanlang · {page + 1}-sahifa", buttons)
 
 
 def state(chat, **data):
@@ -53,6 +73,10 @@ def background(chat, function, *args):
         close_old_connections()
         try:
             function(chat, *args)
+        except ValueError as exc:
+            state(chat)
+            send(chat, f"Amal bajarilmadi. {exc}")
+            menu(chat)
         except Exception:
             try:
                 state(chat)
@@ -141,15 +165,16 @@ def handle(update):
     if callback:
         bot_call("answerCallbackQuery", {"callback_query_id": callback["id"]})
         action = callback.get("data", "")
-        if action == "create":
+        if action == "menu":
+            state(chat)
+            menu(chat)
+        elif action.startswith("page:") and action[5:].isdigit():
+            select_tests(chat, int(action[5:]))
+        elif action == "create":
             state(chat, step="file")
             send(chat, "Word (.docx) yoki matnli PDF faylni shu chatga yuboring.")
         elif action == "check":
-            tests = available_tests(chat)[:10]
-            if not tests:
-                send(chat, "Avval test yarating.")
-            else:
-                send(chat, "Testni tanlang.", [((t["monitoring"] + " " + t["title"]).strip()[:45], f'test:{t["id"]}') for t in tests])
+            select_tests(chat)
         elif action.startswith("test:") and action[5:].isdigit():
             if MiniTest.objects.filter(pk=int(action[5:]), owner_id=chat).exists():
                 state(chat, step="scan", test_id=int(action[5:]))
@@ -169,9 +194,15 @@ def handle(update):
             background(chat, generate, data, data["count"], action.split(":")[1])
         return
     text = message.get("text", "").strip()
-    if text in ("/start", "/menu", "/cancel"):
+    if text in ("/start", "/menu", "/cancel", "Bosh menyu"):
         state(chat)
         menu(chat)
+    elif text == "Test yaratish":
+        state(chat, step="file")
+        send(chat, "Word (.docx) yoki matnli PDF faylni yuboring. Jadval bo‘lishi shart emas.")
+    elif text == "Javoblarni tekshirish":
+        state(chat)
+        select_tests(chat)
     elif data.get("step") == "file" and message.get("document"):
         doc = message["document"]
         name = Path(doc.get("file_name", "test.docx")).name
@@ -179,7 +210,7 @@ def handle(update):
             send(chat, "12 MB gacha DOCX yoki PDF fayl yuboring.")
             return
         state(chat, step="count", file_id=doc["file_id"], suffix=Path(name).suffix.lower(), title=Path(name).stem[:160])
-        send(chat, "Nechta variant kerak?", [(str(n), f"count:{n}") for n in (1, 3, 5, 10)])
+        send(chat, "Nechta variant kerak?", [(str(n), f"count:{n}") for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)])
     elif data.get("step") == "answers" and text:
         answers = dict(re.findall(r"(\d+)\s*[-:]\s*([ABCDabcd])", text))
         if answers:

@@ -55,10 +55,13 @@ class MiniAppTests(TestCase):
         message = {"chat": {"id": 123, "type": "private"},
                    "from": {"id": 123}, "text": "/start"}
         handle({"message": message})
-        self.assertEqual(bot.call_args.args[1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "create")
+        self.assertEqual(bot.call_args.args[1]["reply_markup"]["keyboard"][0][0]["text"], "Test yaratish")
+        message["text"] = "Test yaratish"
+        handle({"message": message})
+        from .models import ChatState
+        self.assertEqual(ChatState.objects.get(owner_id=123).data["step"], "file")
         handle({"callback_query": {"id": "test", "from": {"id": 123},
                                   "message": message, "data": "create"}})
-        from .models import ChatState
         self.assertEqual(ChatState.objects.get(owner_id=123).data["step"], "file")
 
     @patch("telegram_app.views.bot_call")
