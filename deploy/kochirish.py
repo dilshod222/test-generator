@@ -112,7 +112,7 @@ def relay_files(old, new):
 
 
 def relay_database(old, new):
-    ssh(old, f"cd {folder_of(old)}/data && sudo sqlite3 data/db.sqlite3 '.backup data/kochish.sqlite3'")
+    ssh(old, f"sudo sh -c 'cd {folder_of(old)}/data/data && sqlite3 db.sqlite3 \".backup kochish.sqlite3\"'")
     relay(old, f"sudo gzip -5 -c {folder_of(old)}/data/data/kochish.sqlite3",
           new, f"sudo sh -c 'umask 077; gunzip -c > {folder_of(new)}/data/data/yangi.sqlite3'")
     if remote_counts(old, "kochish.sqlite3") != remote_counts(new, "yangi.sqlite3"):

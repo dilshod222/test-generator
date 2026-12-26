@@ -123,13 +123,6 @@ export default function UsersPage() {
     <Stack gap="lg">
       <PageHeader title="Admin panel" description={error ? "" : "Bu sahifani faqat siz ko‘rasiz."} />
       <ErrorState message={error} />
-      {error ? null : (
-        <div className="admin-totals">
-          {totals.map(([label, value]) => (
-            <div key={label}><strong>{value}</strong><span>{label}</span></div>
-          ))}
-        </div>
-      )}
       {server?.connected ? (
         <Stack gap="sm">
           <Title order={3}>Internetdagi serverda</Title>
@@ -140,6 +133,13 @@ export default function UsersPage() {
         </Stack>
       ) : null}
       {server?.connected ? <Title order={3}>Shu kompyuterda</Title> : null}
+      {error ? null : (
+        <div className="admin-totals">
+          {totals.map(([label, value]) => (
+            <div key={label}><strong>{value}</strong><span>{label}</span></div>
+          ))}
+        </div>
+      )}
       <UserList users={users} onDelete={setSelected} />
       <ConfirmModal
         opened={Boolean(selected)}

@@ -251,6 +251,66 @@ class AccountTests(TestCase):
             self.assertEqual(client.post(f"{url}{self.a.pk}/delete/", {"tests": 1}, **good).status_code, 200)
         self.assertFalse(get_user_model().objects.filter(pk=self.a.pk).exists())
 
+    def test_tests_come_from_server(self):
+        """Server va localhost shu bazada ikki egasi bilan: vali serverda, "uy" localhostda."""
+        import tempfile
+        from docx import Document
+        from django.core.files.base import ContentFile
+        from accounts import remote, sync
+        from accounts.models import ServerTest
+        self.make_owner(self.b)
+        home = get_user_model().objects.create_user("uy")
+        word = BytesIO()
+        Document().save(word)
+
+        def create(title, owner, monitoring=None):
+            test = WordNativeTest(title=title, owner=owner, monitoring=monitoring, question_count=1)
+            test.original_file.save("asl.docx", ContentFile(word.getvalue()), save=False)
+            test.save()
+            variant = WordNativeVariant(native_test=test, variant_number=1, answer_key={"1": "B"},
+                                        answer_rows=[{"question_number": 1, "correct_answer": "B"}])
+            variant.docx_file.save("v.docx", ContentFile(word.getvalue()), save=False)
+            variant.save()
+            return test
+
+        key = {"secure": True, "HTTP_AUTHORIZATION": "Bearer " + "k" * 40}
+
+        def call(path, data=None, raw=False):
+            answer = self.client.get(path, **key)
+            return answer.status_code, answer.content if raw else answer.json()
+
+        with tempfile.TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder), \
+                patch.dict("os.environ", {"ADMIN_API_KEY": "k" * 40}), patch.object(remote, "call", call):
+            seeded = create("Boshlang'ich", self.b)
+            original = create("Localhostniki", home)
+            WordNativeTest.objects.filter(pk=original.pk).update(created_at=seeded.created_at)
+            new = create("Botda tuzilgan", self.b)
+            self.assertEqual(self.client.get(f"/accounts/api/tests/{self.test.pk}/", **key).status_code, 404)
+            self.assertEqual(self.client.get("/accounts/api/tests/").status_code, 404)
+            zero = {"added": 0, "updated": 0, "failed": 0, "remaining": 0}
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(sync.pull(home), {**zero, "added": 1})
+            self.assertEqual(sync.pull(home), zero)
+            copy = ServerTest.objects.get(remote_id=new.pk).test
+            self.assertEqual((copy.owner, copy.monitoring.title, copy.created_at), (home, sync.NO_MONITORING, new.created_at))
+            session = WordNativeScanSession.objects.create(native_test=copy)
+            result = WordNativeScanResult.objects.create(session=session, variant=copy.variants.get(), file_name="a.jpg")
+            new.variants.update(answer_key={"1": "C"})
+            WordNativeTest.objects.filter(pk=new.pk).update(title="Yangi nom")
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(sync.pull(home), {**zero, "updated": 1})
+            copy.refresh_from_db()
+            result.refresh_from_db()
+            self.assertEqual((copy.title, copy.variants.get().answer_key, result.variant), ("Yangi nom", {"1": "C"}, copy.variants.get()))
+            self.assertTrue(copy.variants.get().docx_file.storage.exists(copy.variants.get().docx_file.name))
+            original.refresh_from_db()
+            self.assertEqual((original.title, original.owner), ("Localhostniki", home))
+            # Localhostda o'chirilgan test qayta kelmaydi, serverda o'chirilgani localhostda qoladi.
+            copy.delete()
+            WordNativeTest.objects.filter(pk=new.pk).update(title="Yana")
+            self.assertEqual(sync.pull(home), zero)
+            self.assertEqual(WordNativeTest.objects.filter(owner=home).count(), 1)
+
     @override_settings(ACCOUNTS=False, ALLOWED_HOSTS=["*"])
     def test_local_panel_reads_server(self):
         self.make_owner(self.b)
