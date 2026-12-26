@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -15,7 +16,14 @@ class ChatState(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class AppButton(models.Model):
+    """Chatdagi ilova tugmasi bor oxirgi xabar. Manzil o'zgarsa, tugma ham yangilanadi."""
+    chat_id = models.BigIntegerField(primary_key=True)
+    message_id = models.BigIntegerField()
+
+
 class AllowedUser(models.Model):
-    """Mini App'ga sayt paroli bilan bir marta kirgan Telegram hisobi."""
+    """Telegram hisobi (user_id) va u bog'langan sayt hisobi (account)."""
     user_id = models.BigIntegerField(primary_key=True)
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
     created_at = models.DateTimeField(auto_now_add=True)

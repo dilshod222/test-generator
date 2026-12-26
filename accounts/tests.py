@@ -1,0 +1,265 @@
+import re
+from io import BytesIO, StringIO
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from openpyxl import load_workbook
+
+from accounts.owner import GROUP
+from api.urls import urlpatterns
+from exams.models import (WordNativeMonitoring, WordNativeScanResult, WordNativeScanSession,
+                          WordNativeTest, WordNativeVariant)
+from telegram_app.models import AllowedUser
+from telegram_app.tests import signed_data
+
+PASSWORD = "Qalam-2026"
+
+
+@override_settings(ACCOUNTS=True)
+class AccountTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        create = get_user_model().objects.create_user
+        self.a, self.b = create("ali", password=PASSWORD), create("vali", password=PASSWORD)
+        self.monitoring = WordNativeMonitoring.objects.create(title="Maxfiy", owner=self.a)
+        self.test = WordNativeTest.objects.create(title="Maxfiy test", owner=self.a, monitoring=self.monitoring,
+                                                  original_file="word_native/originals/a.docx")
+        self.variant = WordNativeVariant.objects.create(native_test=self.test, variant_number=1,
+                                                        docx_file="word_native/variants/a.docx")
+        self.session = WordNativeScanSession.objects.create(native_test=self.test)
+        self.result = WordNativeScanResult.objects.create(session=self.session, variant=self.variant,
+                                                          file_name="a.jpg", student_first_name="Oquvchi")
+
+    def paths(self):
+        ids = {"test_id": self.test.pk, "variant_id": self.variant.pk, "session_id": self.session.pk,
+               "result_id": self.result.pk, "monitoring_id": self.monitoring.pk, "question_number": 1}
+        for pattern in urlpatterns:
+            route = str(pattern.pattern)
+            if "<" in route:
+                yield "/api/" + re.sub(r"<\w+:(\w+)>", lambda m: str(ids[m[1]]), route)
+
+    def test_anonymous_sees_nothing(self):
+        for path in (*self.paths(), "/api/word-native/tests/", "/media/word_native/variants/a.docx"):
+            self.assertEqual(self.client.get(path).status_code, 401, path)
+        response = self.client.get("/django/dashboard/")
+        self.assertRedirects(response, "/accounts/login/", fetch_redirect_response=False)
+
+    def test_other_account_cannot_reach_any_object(self):
+        self.client.force_login(self.b)
+        self.assertEqual(self.client.get("/api/word-native/tests/").json(), [])
+        self.assertEqual(self.client.get("/api/word-native/monitorings/").json(), [])
+        checked = 0
+        for path in self.paths():
+            for method in ("get", "post", "patch", "delete"):
+                body = {"answer": "A", "student_full_name": "X", "title": "X"}
+                kwargs = {"content_type": "application/json"} if method in ("patch", "delete") else {}
+                response = getattr(self.client, method)(path, body if method != "delete" else None, **kwargs)
+                self.assertIn(response.status_code, (400, 404, 405, 415), f"{method} {path}")
+                self.assertNotIn(b"Maxfiy", response.content)
+                self.assertNotIn(b"Oquvchi", response.content)
+                checked += response.status_code == 404
+        self.assertGreater(checked, 20)
+        self.test.refresh_from_db()
+        self.result.refresh_from_db()
+        self.assertEqual((self.test.title, self.result.student_first_name), ("Maxfiy test", "Oquvchi"))
+
+    def test_other_account_cannot_attach_to_foreign_monitoring(self):
+        from exams.scope import owned_by
+        from exams.services.monitoring import resolve_monitoring
+        with owned_by(self.b.pk), self.assertRaises(ValueError):
+            resolve_monitoring(self.monitoring.pk)
+
+    def test_owner_sees_own_and_new_objects_get_owner(self):
+        self.client.force_login(self.a)
+        self.assertEqual(len(self.client.get("/api/word-native/tests/").json()), 1)
+        self.assertEqual(self.client.get(f"/api/word-native/check-sessions/{self.session.pk}/").status_code, 200)
+        created = self.client.post("/api/word-native/monitorings/", {"title": "Yangi"}).json()
+        self.assertEqual(WordNativeMonitoring.objects.get(pk=created["id"]).owner, self.a)
+
+    def test_media_and_old_pages_are_closed_to_others(self):
+        self.client.force_login(self.b)
+        for path in ("/media/word_native/variants/a.docx", "/admin/", "/django/dashboard/",
+                     f"/django/dashboard/native-tests/{self.test.pk}/"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+
+    def register(self, **extra):
+        return self.client.post("/accounts/register/", {
+            "full_name": "Hasan Aliyev", "username": "Hasan", "password": PASSWORD, "password2": PASSWORD, **extra})
+
+    def test_register_login_logout(self):
+        self.assertEqual(self.register().status_code, 302)
+        self.assertEqual(self.client.get("/accounts/me/").json()["name"], "Hasan Aliyev")
+        self.assertFalse(get_user_model().objects.get(username="hasan").is_staff)
+        self.client.post("/accounts/logout/")
+        self.assertEqual(self.client.get("/api/word-native/tests/").status_code, 401)
+        bad = self.client.post("/accounts/login/", {"username": "hasan", "password": "xato"})
+        self.assertEqual(bad.status_code, 400)
+        good = self.client.post("/accounts/login/", {"username": "HASAN", "password": PASSWORD})
+        self.assertEqual(good.status_code, 302)
+
+    def test_register_rejects_bad_input(self):
+        for extra in ({"username": "ALI"}, {"username": "a b"}, {"password": "12345678", "password2": "12345678"},
+                      {"password2": "boshqa"}, {"full_name": ""}):
+            self.assertEqual(self.register(**extra).status_code, 400, extra)
+        self.assertEqual(get_user_model().objects.count(), 2)
+
+    def test_login_is_throttled(self):
+        for _ in range(10):
+            self.client.post("/accounts/login/", {"username": "ali", "password": "xato"})
+        response = self.client.post("/accounts/login/", {"username": "ali", "password": PASSWORD})
+        self.assertEqual(response.status_code, 429)
+
+    def test_csrf_is_enforced(self):
+        client = self.client_class(enforce_csrf_checks=True)
+        client.force_login(self.a)
+        self.assertEqual(client.post("/api/word-native/monitorings/", {"title": "X"}).status_code, 403)
+        self.assertEqual(client.post("/accounts/login/", {"username": "ali"}).status_code, 403)
+
+    def test_ensure_owner_takes_old_tests(self):
+        old = WordNativeTest.objects.create(title="Eski", original_file="x.docx")
+        self.assertIsNone(old.owner)
+        AllowedUser.objects.create(user_id=5)
+        with patch.dict("os.environ", {"SITE_USERNAME": "ustoz", "SITE_PASSWORD": "parol", "TELEGRAM_ALLOWED_IDS": "6"}):
+            call_command("ensure_owner", stdout=StringIO())
+        old.refresh_from_db()
+        self.test.refresh_from_db()
+        self.assertEqual((old.owner.username, self.test.owner), ("ustoz", self.a))
+        # Egasi loginini o'zgartirsa ham qayta ishga tushirish yangi hisob ochmaydi.
+        get_user_model().objects.filter(pk=old.owner_id).update(username="yangi_login")
+        with patch.dict("os.environ", {"SITE_USERNAME": "ustoz", "SITE_PASSWORD": "parol", "TELEGRAM_ALLOWED_IDS": ""}):
+            call_command("ensure_owner", stdout=StringIO())
+        self.assertFalse(get_user_model().objects.filter(username="ustoz").exists())
+        self.assertEqual(WordNativeTest.objects.create(title="Lokal", original_file="y.docx").owner, old.owner)
+        self.assertEqual(AllowedUser.objects.filter(account=old.owner).count(), 2)
+
+
+    def make_owner(self, user):
+        user.groups.add(Group.objects.get_or_create(name=GROUP)[0])
+
+    def test_users_page_is_only_for_owner(self):
+        self.assertEqual(self.client.get("/accounts/users/").status_code, 404)
+        self.client.force_login(self.b)
+        self.assertEqual(self.client.get("/accounts/users/").status_code, 404)
+        self.assertFalse(self.client.get("/accounts/me/").json()["owner"])
+        self.make_owner(self.b)
+        rows = {u["username"]: u for u in self.client.get("/accounts/users/").json()["users"]}
+        self.assertEqual((rows["ali"]["tests"], rows["vali"]["tests"]), (1, 0))
+        self.assertIsNotNone(rows["vali"]["last_seen"])
+        self.assertIsNone(rows["ali"]["last_seen"])
+        # Egasi ro'yxatni ko'radi, lekin birovning testini emas.
+        self.assertEqual(self.client.get(f"/api/word-native/tests/{self.test.pk}/").status_code, 404)
+
+    def change(self, **extra):
+        return self.client.post("/accounts/profile/", {"name": "Ali", "username": "ali", "current_password": PASSWORD, **extra})
+
+    def test_profile_change(self):
+        self.assertEqual(self.change().status_code, 401)
+        self.client.force_login(self.a)
+        for extra in ({"current_password": "xato"}, {"username": "vali"}, {"new_password": "123"}, {"name": ""}):
+            self.assertEqual(self.change(**extra).status_code, 400, extra)
+        self.assertEqual(self.change(username="ali_yangi", new_password="Daftar-2027").status_code, 200)
+        self.assertEqual(self.client.get("/accounts/me/").json()["username"], "ali_yangi")
+        self.client.post("/accounts/logout/")
+        good = self.client.post("/accounts/login/", {"username": "ali_yangi", "password": "Daftar-2027"})
+        self.assertEqual(good.status_code, 302)
+
+
+@override_settings(ACCOUNTS=True)
+@patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "test-token"})
+class TelegramAccountTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user("ali", password=PASSWORD)
+
+    def open(self, telegram_id=777):
+        return self.client.post("/telegram/session/", {"init_data": signed_data(telegram_id)})
+
+    def test_forged_signature(self):
+        response = self.client.post("/telegram/session/", {"init_data": signed_data(777).replace("777", "778")})
+        self.assertEqual(response.status_code, 403)
+
+    def test_first_login_links_then_opens_without_password(self):
+        self.assertEqual(self.open().json()["url"], "/accounts/login/")
+        self.assertEqual(self.client.get("/api/word-native/tests/").status_code, 401)
+        self.client.post("/accounts/login/", {"username": "ali", "password": PASSWORD})
+        self.assertEqual(AllowedUser.objects.get(user_id=777).account, self.user)
+        self.client.cookies.clear()
+        self.assertEqual(self.open().json()["url"], "/dashboard")
+        self.assertEqual(self.client.get("/api/word-native/tests/").status_code, 200)
+
+    def test_another_telegram_account_does_not_inherit_session(self):
+        AllowedUser.objects.create(user_id=777, account=self.user)
+        self.open()
+        self.assertEqual(self.open(888).json()["url"], "/accounts/login/")
+        self.assertEqual(self.client.get("/api/word-native/tests/").status_code, 401)
+
+    def test_logout_unlinks(self):
+        AllowedUser.objects.create(user_id=777, account=self.user)
+        self.open()
+        self.client.post("/accounts/logout/")
+        self.assertFalse(AllowedUser.objects.exists())
+        self.assertEqual(self.open().json()["url"], "/accounts/login/")
+
+    def test_file_link(self):
+        test = WordNativeTest.objects.create(title="T", owner=self.user, original_file="x.docx")
+        path = f"/api/word-native/tests/{test.pk}/?a=1"
+        self.assertEqual(self.client.post("/telegram/link/", {"path": path}).status_code, 403)
+        AllowedUser.objects.create(user_id=777, account=self.user)
+        self.open()
+        self.assertEqual(self.client.post("/telegram/link/", {"path": "/admin/"}).status_code, 400)
+        url = self.client.post("/telegram/link/", {"path": path}).content.decode()
+        other = self.client_class()
+        self.assertEqual(other.get(url).status_code, 200)
+        self.assertEqual(other.delete(url).status_code, 401)
+        self.assertEqual(other.get(url.replace("a=1", "a=2")).status_code, 401)
+        with patch("telegram_app.miniapp.LINK_AGE", -1):
+            self.assertEqual(other.get(url).status_code, 401)
+
+    @patch("telegram_app.chat.bot_call")
+    def test_chat_lists_only_own_tests(self, bot):
+        from telegram_app.chat import handle
+        other = get_user_model().objects.create_user("vali")
+        WordNativeTest.objects.create(title="Begona", owner=other, original_file="x.docx")
+        WordNativeTest.objects.create(title="Meniki", owner=self.user, original_file="x.docx")
+        AllowedUser.objects.create(user_id=777, account=self.user)
+        handle({"message": {"chat": {"id": 777, "type": "private"}, "from": {"id": 777}, "text": "Javoblarni tekshirish"}})
+        self.assertIn("Meniki", str(bot.call_args_list))
+        self.assertNotIn("Begona", str(bot.call_args_list))
+
+    @patch("telegram_app.chat.bot_call")
+    def test_stranger_gets_registration_button(self, bot):
+        from telegram_app.chat import handle
+        bot.side_effect = lambda method, payload=None, document=None: {
+            "getChatMenuButton": {"web_app": {"url": "https://sayt/telegram/app/"}}, "sendMessage": {"message_id": 9}}.get(method)
+        for _ in range(2):
+            handle({"message": {"chat": {"id": 805, "type": "private"}, "from": {"id": 805}, "text": "/start"}})
+        sent = [c.args[1] for c in bot.call_args_list if c.args[0] == "sendMessage"]
+        self.assertIn("ro‘yxatdan o‘ting", sent[0]["text"])
+        self.assertIn("https://sayt/telegram/app/", str(sent[0]["reply_markup"]))
+        self.assertEqual([c.args[0] for c in bot.call_args_list].count("editMessageReplyMarkup"), 1)
+
+    @patch("exams.services.word_native_zip_builder.build_combined_questions_pdf_from_saved_variants", return_value=b"%PDF")
+    @patch("telegram_app.notify.bot_call")
+    def test_created_test_is_sent_only_to_owner(self, bot, pdf):
+        from telegram_app.notify import send_test
+        AllowedUser.objects.create(user_id=777, account=self.user)
+        AllowedUser.objects.create(user_id=888, account=get_user_model().objects.create_user("vali"))
+        test = WordNativeTest.objects.create(title="6/A", owner=self.user, original_file="x.docx", question_count=2)
+        variant = WordNativeVariant.objects.create(native_test=test, variant_number=1, answer_key={"1": "A", "2": ""},
+                                                   answer_rows=[{}, {}])
+        send_test(test.pk, created=False)
+        bot.assert_not_called()
+        send_test(test.pk, created=True)
+        self.assertEqual({c.args[1]["chat_id"] for c in bot.call_args_list}, {777})
+        self.assertEqual([c.args[2][0] for c in bot.call_args_list if len(c.args) > 2], ["6 A - savollar.pdf"])
+        bot.reset_mock()
+        variant.answer_key = {"1": "A", "2": "C"}
+        variant.save()
+        send_test(test.pk, created=False)
+        name, data = bot.call_args.args[2]
+        self.assertEqual(name, "6 A - javob kaliti.xlsx")
+        self.assertEqual([c.value for c in load_workbook(BytesIO(data)).active[2]], [1, "A", "C"])

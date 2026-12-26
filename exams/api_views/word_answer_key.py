@@ -5,6 +5,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from telegram_app.notify import notify_test
 from exams.models import WordNativeTest, WordNativeScanResult
 from exams.services.word_answer_keys import original_catalog, remap_rows, variant_key_ready
 from exams.services.answer_policy import normalize_key, FULL_CREDIT
@@ -35,6 +36,7 @@ def _save_answer_keys(test, catalog, answers):
             result.save(update_fields=list(scores))
     test.source_questions = catalog
     test.save(update_fields=["source_questions", "updated_at"])
+    notify_test(test, created=False)
 
 
 def _read_answer_excel(upload, catalog):

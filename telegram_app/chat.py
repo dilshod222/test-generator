@@ -1,4 +1,5 @@
 """Telegram chat workflow. Files remain in Telegram until needed."""
+import contextvars
 import json
 import os
 import re
@@ -9,9 +10,9 @@ from pathlib import Path
 
 from django.db import close_old_connections
 
-from .models import ChatState, MiniTest
+from .models import AppButton, ChatState, MiniTest
 from .workflow import available_tests, get_mapping, build_variants
-from .service import bot_call
+from .service import account_id, bot_call
 
 
 def send(chat, text, buttons=None):
@@ -21,6 +22,27 @@ def send(chat, text, buttons=None):
             [{"text": label, "callback_data": data}] for label, data in [*buttons, ("Bosh menyu", "menu")]
         ]}
     bot_call("sendMessage", payload)
+
+
+def app_markup(url):
+    return {"inline_keyboard": [[{"text": "Test Generator", "web_app": {"url": url}}]]}
+
+
+def send_app_button(chat, text):
+    """Ilova tugmasi chatda bitta bo'ladi: oldingi xabardan olib tashlanadi."""
+    button = bot_call("getChatMenuButton")
+    url = (button.get("web_app") or {}).get("url")
+    if not url:
+        bot_call("sendMessage", {"chat_id": chat, "text": text})
+        return
+    sent = bot_call("sendMessage", {"chat_id": chat, "text": text, "reply_markup": app_markup(url)})
+    old = AppButton.objects.filter(chat_id=chat).first()
+    AppButton.objects.update_or_create(chat_id=chat, defaults={"message_id": sent["message_id"]})
+    if old:
+        try:
+            bot_call("editMessageReplyMarkup", {"chat_id": chat, "message_id": old.message_id})
+        except ValueError:
+            pass  # xabar o'chirilgan bo'lishi mumkin
 
 
 def menu(chat):
@@ -86,7 +108,8 @@ def background(chat, function, *args):
                 pass
         finally:
             close_old_connections()
-    threading.Thread(target=run, daemon=True).start()
+    # Fon oqimi ham faqat shu odamning testlarini ko'rsin.
+    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True).start()
 
 
 def generate(chat, data, count, fmt):
@@ -147,6 +170,13 @@ def check(chat, data, file_id):
 
 
 def handle(update):
+    from exams.scope import owned_by
+    message = (update.get("callback_query") or update).get("message") or {}
+    with owned_by(account_id(message.get("chat", {}).get("id") or 0)):
+        _handle(update)
+
+
+def _handle(update):
     callback = update.get("callback_query")
     message = (callback or {}).get("message") if callback else update.get("message")
     if not message:
@@ -156,10 +186,9 @@ def handle(update):
     sender = (callback.get("from") if callback else message.get("from")) or {}
     if chat_info.get("type") != "private" or sender.get("id") != chat:
         return
-    allowed = {s.strip() for s in os.getenv("TELEGRAM_ALLOWED_IDS", "").split(",")}
-    if str(chat) not in allowed:
-        if message.get("text", "").startswith("/start"):
-            send(chat, f"Bu hisobga ruxsat yo‘q. Telegram ID: {chat}")
+    if not account_id(chat):
+        send_app_button(chat, "Assalomu alaykum! Tugmani bosing, ro‘yxatdan o‘ting yoki hisobingizga kiring. "
+                              "Login bir marta so‘raladi.")
         return
     data = (ChatState.objects.filter(owner_id=chat).values_list("data", flat=True).first() or {})
     if callback:
@@ -194,7 +223,10 @@ def handle(update):
             background(chat, generate, data, data["count"], action.split(":")[1])
         return
     text = message.get("text", "").strip()
-    if text in ("/start", "/menu", "/cancel", "Bosh menyu"):
+    if text.startswith("/start"):
+        state(chat)
+        send_app_button(chat, "Test Generator. Testlaringiz shu ilovada.")
+    elif text in ("/menu", "/cancel", "Bosh menyu"):
         state(chat)
         menu(chat)
     elif text == "Test yaratish":

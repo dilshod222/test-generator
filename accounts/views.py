@@ -1,0 +1,165 @@
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
+from django.core.cache import cache
+from django.db import IntegrityError, transaction
+from django.db.models import Count, OuterRef, Subquery
+from django.db.models.functions import Coalesce
+from django.forms import ValidationError
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from .forms import RegisterForm, check_password_strength, check_username
+from .owner import is_owner
+
+HOME = "/dashboard"
+LOGIN_ATTEMPTS, LOGIN_WINDOW = 10, 15 * 60
+REGISTER_ATTEMPTS, REGISTER_WINDOW = 20, 60 * 60
+
+
+def client_ip(request):
+    # Cloudflare (tunnel ham, Render ham) bu sarlavhani o'zi yozadi.
+    return request.META.get("HTTP_CF_CONNECTING_IP") or request.META.get("REMOTE_ADDR", "")
+
+
+def too_many(key, limit, window):
+    cache.add(key, 0, window)
+    try:
+        return cache.incr(key) > limit
+    except ValueError:
+        return False
+
+
+def finish_login(request, user):
+    """Kirish. Telegram ichida ochilgan bo'lsa, hisob shu Telegram'ga bog'lanadi."""
+    from telegram_app.miniapp import attach_pending
+    pending = request.session.get("tg_pending")
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    attach_pending(request, user, pending)
+    return redirect(HOME)
+
+
+@never_cache
+@csrf_protect
+@require_http_methods(["GET", "POST"])
+def login_view(request):
+    if not settings.ACCOUNTS or request.user.is_authenticated:
+        return redirect(HOME)
+    context, status = {"mode": "login"}, 200
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        context["username"] = username
+        key = f"login:{client_ip(request)}:{username.lower()[:150]}".replace(" ", "_")
+        if too_many(key, LOGIN_ATTEMPTS, LOGIN_WINDOW):
+            context["error"], status = "Juda ko‘p urinish. 15 daqiqadan keyin qayta urining.", 429
+        else:
+            stored = get_user_model().objects.filter(username__iexact=username).values_list("username", flat=True)
+            names = list(stored[:2])
+            user = authenticate(request, username=names[0] if len(names) == 1 else username,
+                                password=request.POST.get("password", ""))
+            if user:
+                cache.delete(key)
+                return finish_login(request, user)
+            context["error"], status = "Login yoki parol noto‘g‘ri.", 400
+    return render(request, "accounts/form.html", context, status=status)
+
+
+@never_cache
+@csrf_protect
+@require_http_methods(["GET", "POST"])
+def register_view(request):
+    if not settings.ACCOUNTS or request.user.is_authenticated:
+        return redirect(HOME)
+    form, status = RegisterForm(request.POST or None), 200
+    context = {"mode": "register", "form": form}
+    if request.method == "POST":
+        status = 400
+        if form.is_valid():
+            if too_many(f"register:{client_ip(request)}", REGISTER_ATTEMPTS, REGISTER_WINDOW):
+                context["error"], status = "Juda ko‘p urinish. Bir soatdan keyin qayta urining.", 429
+            else:
+                data = form.cleaned_data
+                try:
+                    with transaction.atomic():
+                        user = get_user_model().objects.create_user(
+                            data["username"], password=data["password"], first_name=data["full_name"])
+                    return finish_login(request, user)
+                except IntegrityError:
+                    context["error"] = "Bu login band. Boshqasini tanlang."
+    return render(request, "accounts/form.html", context, status=status)
+
+
+@require_POST
+def logout_view(request):
+    from telegram_app.miniapp import detach
+    pending = detach(request)
+    logout(request)
+    if pending:
+        request.session["tg_pending"] = pending
+    return JsonResponse({"ok": True})
+
+
+@never_cache
+@ensure_csrf_cookie
+@require_GET
+def me(request):
+    if not settings.ACCOUNTS or not request.user.is_authenticated:
+        return JsonResponse({"accounts": settings.ACCOUNTS})
+    return JsonResponse({"accounts": True, "username": request.user.username,
+                         "name": request.user.first_name or request.user.username,
+                         "owner": is_owner(request.user)})
+
+
+@csrf_protect
+@require_POST
+def profile(request):
+    """Ism, login va parolni o'zgartirish. Har doim hozirgi parol so'raladi."""
+    if not settings.ACCOUNTS or not request.user.is_authenticated:
+        return JsonResponse({"detail": "Avval hisobingizga kiring."}, status=401)
+    user = get_user_model().objects.get(pk=request.user.pk)
+    if too_many(f"profile:{user.pk}", LOGIN_ATTEMPTS, LOGIN_WINDOW):
+        return JsonResponse({"detail": "Juda ko‘p urinish. 15 daqiqadan keyin qayta urining."}, status=429)
+    if not user.check_password(request.POST.get("current_password", "")):
+        return JsonResponse({"detail": "Hozirgi parol noto‘g‘ri."}, status=400)
+    name, password = request.POST.get("name", "").strip(), request.POST.get("new_password", "")
+    try:
+        if not name or len(name) > 150:
+            raise ValidationError("Ismingizni yozing (150 belgigacha).")
+        user.username = check_username(request.POST.get("username", ""), current=user)
+        user.first_name = name
+        if password:
+            check_password_strength(password, user.username)
+            user.set_password(password)
+        user.save()
+    except ValidationError as error:
+        return JsonResponse({"detail": error.messages[0]}, status=400)
+    except IntegrityError:
+        return JsonResponse({"detail": "Bu login band. Boshqasini tanlang."}, status=400)
+    cache.delete(f"profile:{user.pk}")
+    update_session_auth_hash(request, user)  # shu qurilmada kirgan holat saqlanadi
+    return JsonResponse({"username": user.username, "name": user.first_name})
+
+
+@never_cache
+@require_GET
+def users(request):
+    """Kimlar ro'yxatdan o'tgan va foydalanyapti. Faqat asosiy hisob uchun."""
+    if not settings.ACCOUNTS or not is_owner(request.user):
+        return JsonResponse({"detail": "Topilmadi."}, status=404)
+    from exams.models import WordNativeTest
+    from exams.scope import owned_by_everyone
+    from telegram_app.models import AllowedUser
+    with owned_by_everyone():
+        tests = (WordNativeTest.objects.order_by().filter(owner=OuterRef("pk"))
+                 .values("owner").annotate(n=Count("pk")).values("n"))
+    linked = AllowedUser.objects.filter(account=OuterRef("pk")).values("account").annotate(n=Count("pk")).values("n")
+    rows = get_user_model().objects.annotate(
+        tests=Coalesce(Subquery(tests), 0), telegram=Coalesce(Subquery(linked), 0)
+    ).select_related("activity").order_by("-date_joined")
+    return JsonResponse({"users": [{
+        "id": u.pk, "name": u.first_name or u.username, "username": u.username, "joined": u.date_joined,
+        "last_seen": u.activity.last_seen if hasattr(u, "activity") else None,
+        "tests": u.tests, "telegram": bool(u.telegram), "you": u.pk == request.user.pk,
+    } for u in rows]})

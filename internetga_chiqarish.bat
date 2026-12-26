@@ -19,6 +19,7 @@ set ALLOWED_HOSTS=*
 set CSRF_TRUSTED_ORIGINS=https://*.trycloudflare.com
 set FRONTEND_DIST_DIR=%~dp0frontend\dist_web
 set PORT=8766
+set REQUIRE_ACCOUNTS=1
 
 if not exist tools mkdir tools
 
@@ -35,6 +36,8 @@ popd
 
 venv\Scripts\python -m pip install --quiet waitress
 venv\Scripts\python manage.py migrate --noinput
+rem Asosiy hisob (login/parol .env.server da) va eski testlarni unga biriktirish
+venv\Scripts\python manage.py ensure_owner
 venv\Scripts\python manage.py collectstatic --noinput >nul
 
 echo Server ishga tushmoqda...
@@ -49,9 +52,10 @@ powershell -NoProfile -Command "$u=$null; for($i=0;$i -lt 60 -and -not $u;$i++){
 rem Botdagi "Test Generator" tugmasini yangi havolaga ulash (token .env.server da)
 if defined TELEGRAM_BOT_TOKEN if exist tools\havola.txt (
   for /f "usebackq delims=" %%u in ("tools\havola.txt") do venv\Scripts\python manage.py telegram_menu %%u
+  for /f "usebackq delims=" %%u in ("tools\havola.txt") do start "Bot kuzatuvchisi (yopmang)" /min venv\Scripts\python manage.py telegram_menu %%u --watch
 )
 echo.
 echo Login: %SITE_USERNAME%
 echo Parol: %SITE_PASSWORD%
-echo Ikki kichik oyna (server va tunnel) ochiq turgan paytda sayt ishlaydi.
+echo Uchta kichik oyna (server, tunnel, bot) ochiq turgan paytda sayt ishlaydi.
 pause

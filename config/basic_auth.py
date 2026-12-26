@@ -10,6 +10,7 @@ import base64
 import hmac
 import os
 
+from django.conf import settings
 from django.http import HttpResponse
 
 
@@ -20,14 +21,9 @@ class SiteBasicAuthMiddleware:
         self.password = os.getenv("SITE_PASSWORD", "")
 
     def __call__(self, request):
-        if request.path.startswith("/telegram/"):
+        if settings.ACCOUNTS or request.path.startswith("/telegram/"):
             return self.get_response(request)
         if not self.username or not self.password:
-            return self.get_response(request)
-
-        # Telegram Mini App: imzolangan cookie yoki qisqa muddatli fayl havolasi.
-        from telegram_app.miniapp import has_access
-        if has_access(request):
             return self.get_response(request)
 
         header = request.META.get("HTTP_AUTHORIZATION", "")

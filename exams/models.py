@@ -1,4 +1,7 @@
+from django.conf import settings
 from django.db import models
+
+from .scope import OwnedBySessionManager, OwnedByTestManager, OwnedManager, default_owner_id
 
 
 class QuestionSet(models.Model):
@@ -175,6 +178,11 @@ class VariantQuestion(models.Model):
 
 
 class WordNativeMonitoring(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True,
+                              editable=False, related_name="+", default=default_owner_id)
+
+    objects = OwnedManager()
+
     title = models.CharField(max_length=120)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -186,6 +194,11 @@ class WordNativeMonitoring(models.Model):
 
 
 class WordNativeTest(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True,
+                              editable=False, related_name="+", default=default_owner_id)
+
+    objects = OwnedManager()
+
     source_questions = models.JSONField(default=dict, blank=True, editable=False)
     SUBJECT_CHOICES = [
         ("math", "Matematika"),
@@ -233,6 +246,8 @@ class WordNativeTest(models.Model):
 
 
 class WordNativeVariant(models.Model):
+    objects = OwnedByTestManager()
+
     native_test = models.ForeignKey(
         WordNativeTest,
         on_delete=models.CASCADE,
@@ -274,6 +289,8 @@ class WordNativeVariant(models.Model):
 
 
 class WordNativeScanSession(models.Model):
+    objects = OwnedByTestManager()
+
     native_test = models.ForeignKey(
         WordNativeTest,
         on_delete=models.CASCADE,
@@ -296,6 +313,8 @@ class WordNativeScanSession(models.Model):
 
 
 class WordNativeScanResult(models.Model):
+    objects = OwnedBySessionManager()
+
     STATUS_CHOICES = [
         ("ok", "OK"),
         ("error", "Error"),

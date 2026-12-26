@@ -111,6 +111,50 @@ body {
   color: var(--graphite);
 }
 
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-left: 16px;
+  min-width: 0;
+}
+.account + .sidebar__foot { margin-top: -16px; }
+.account__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-weight: 700;
+  color: #fff;
+  text-decoration: none;
+}
+.account__name svg { flex: none; }
+.account__name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account__name:hover span { text-decoration: underline; }
+.account__logout {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+}
+.account__logout:hover { background: rgba(255, 255, 255, 0.2); }
+.shell[data-collapsed="true"] .account { padding-left: 0; flex-direction: column; }
+.shell[data-collapsed="true"] .account__name { flex: none; }
+.shell[data-collapsed="true"] .account__name span { display: none; }
+
 .sidebar__foot {
   margin-top: auto;
   padding: 18px 16px;
@@ -156,6 +200,16 @@ body {
   .sidenav__link {
     padding: 10px 14px;
   }
+  .account {
+    order: 1;
+    margin: 0 0 0 auto;
+    max-width: 52%;
+  }
+  .sidenav {
+    order: 2;
+  }
+  .shell[data-collapsed="true"] .account { flex-direction: row; }
+  .shell[data-collapsed="true"] .account__name span { display: block; }
   .sidebar__foot {
     display: none;
   }

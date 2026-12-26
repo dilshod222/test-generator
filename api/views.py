@@ -1,7 +1,6 @@
 import base64
 import re
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.http import HttpResponse
 from django.utils.http import content_disposition_header
@@ -15,6 +14,7 @@ from rest_framework.response import Response
 
 from exams.services.answer_policy import normalize_key, is_full_credit
 from exams.services.download_names import native_test_download_name
+from telegram_app.notify import notify_test
 from exams.models import (
     WordNativeTest,
     WordNativeMonitoring,
@@ -51,31 +51,6 @@ from .serializers import (
     WordNativeScanSessionSerializer,
     WordNativeScanResultSerializer,
 )
-
-
-def word_native_test_has_owner_field():
-    return any(
-        field.name == "owner"
-        for field in WordNativeTest._meta.fields
-    )
-
-
-def get_default_api_user():
-    User = get_user_model()
-
-    user, created = User.objects.get_or_create(
-        username="api_user",
-        defaults={
-            "email": "api_user@example.com",
-            "is_active": True,
-        },
-    )
-
-    if created:
-        user.set_unusable_password()
-        user.save()
-
-    return user
 
 
 def get_native_test_or_404(test_id):
@@ -419,12 +394,6 @@ def word_native_import_api(request):
     except ValueError as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
 
-    if word_native_test_has_owner_field():
-        if request.user and request.user.is_authenticated:
-            create_kwargs["owner"] = request.user
-        else:
-            create_kwargs["owner"] = get_default_api_user()
-
     native_test = WordNativeTest.objects.create(**create_kwargs)
 
     try:
@@ -451,6 +420,7 @@ def word_native_import_api(request):
         context={"request": request},
     )
 
+    notify_test(native_test, created=True)
     return Response(
         serializer.data,
         status=status.HTTP_201_CREATED,

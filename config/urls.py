@@ -19,6 +19,7 @@ def frontend_index(request, *args, **kwargs):
 
 urlpatterns = [
     path("telegram/", include("telegram_app.urls")),
+    path("accounts/", include("accounts.urls")),
     path("admin/", admin.site.urls),
 
     # REST API
@@ -31,7 +32,7 @@ urlpatterns = [
 if settings.FRONTEND_DIST_DIR:
     # Server rejimi: React build shu Django orqali beriladi (bitta domen, bitta port).
     urlpatterns += [
-        re_path(r"^(?!api/|admin/|django/|static/|media/|telegram/).*$", frontend_index, name="frontend"),
+        re_path(r"^(?!api/|admin/|django/|static/|media/|telegram/|accounts/).*$", frontend_index, name="frontend"),
     ]
 else:
     # Lokal rejim — eski xatti-harakat o'zgarmaydi.

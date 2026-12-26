@@ -2,7 +2,6 @@ import os
 import random
 import tempfile
 
-from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from docx import Document
 from openpyxl import load_workbook
@@ -13,6 +12,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from telegram_app.notify import notify_test
 from exams.models import WordNativeTest, WordNativeVariant
 from exams.services.monitoring import resolve_monitoring
 from exams.services.word_native_zip_builder import prebuild_combined_questions_pdf
@@ -49,28 +49,6 @@ def safe_positive_int(value, default=1):
     return number if number > 0 else default
 
 
-def word_native_test_has_owner_field():
-    return any(field.name == "owner" for field in WordNativeTest._meta.fields)
-
-
-def get_default_api_user():
-    User = get_user_model()
-
-    user, created = User.objects.get_or_create(
-        username="api_user",
-        defaults={
-            "email": "api_user@example.com",
-            "is_active": True,
-        },
-    )
-
-    if created:
-        user.set_unusable_password()
-        user.save()
-
-    return user
-
-
 def build_native_test_create_kwargs(request, title, subject, original_file, variant_count, shuffle_questions, shuffle_options, include_answer_sheet, monitoring=None):
     create_kwargs = {
         "title": title,
@@ -83,12 +61,6 @@ def build_native_test_create_kwargs(request, title, subject, original_file, vari
     }
     if monitoring is not None:
         create_kwargs["monitoring"] = monitoring
-
-    if word_native_test_has_owner_field():
-        if request.user and request.user.is_authenticated:
-            create_kwargs["owner"] = request.user
-        else:
-            create_kwargs["owner"] = get_default_api_user()
 
     return create_kwargs
 
@@ -495,6 +467,7 @@ def word_native_import_test_bank_api(request):
         context={"request": request},
     )
 
+    notify_test(native_test, created=True)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -566,6 +539,7 @@ def word_native_import_students_api(request):
         context={"request": request},
     )
 
+    notify_test(native_test, created=True)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -677,4 +651,5 @@ def word_native_import_question_bases_api(request):
         context={"request": request},
     )
 
+    notify_test(native_test, created=True)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
