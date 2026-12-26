@@ -17,6 +17,9 @@ TALL = tuple(Q + name for name in ("f", "m", "rad", "nary", "eqArr", "limLow", "
 # StarMath buyruqlari bilan bir xil bosh harfli so'zlar birlashtirilmaydi
 COMMANDS = {"in", "ni", "or", "and", "to", "lt", "gt", "le", "ge", "ll", "gg", "pi", "bar", "hat", "dot", "abs", "sin",
             "cos", "tan", "cot", "exp", "log", "ln", "lg", "div", "sub", "sup", "int", "sum", "lim", "neg", "df", "nospace"}
+# Bir tomonida ifoda bo'lmasa, LibreOffice bu belgilar o'rniga "¿" chizadi
+SIGNS = set("=<>≤≥≠≈≡±∓×·⋅∙*∗∘:;,/÷→⇒⇔∈∉∪∩⊂⊃∥⊥∣|~")
+PREFIXES = set("+-−±∓")
 TOKEN = re.compile(r"\d+(?:[.,]\d+)*[%!]*|[A-Z]{2,}|!+|%|.", re.S)
 
 
@@ -34,6 +37,24 @@ def _run(text, like=None, literal=False):
     return run
 
 
+def _upright(run):
+    style = run.find(Q + "rPr/" + Q + "sty")
+    return style is not None and style.get(Q + "val") == "p"
+
+
+def _fix_lonely_signs(parent):
+    items = [item for item in parent if not item.tag.endswith("Pr")]
+    for index, signs in ((0, SIGNS - PREFIXES), (-1, SIGNS | PREFIXES)):
+        item = items[index]
+        text = "".join(item.itertext()).strip() if item.tag == Q + "r" else ""
+        if text and set(text) <= signs and item.find(Q + "rPr/" + Q + "nor") is None:
+            # Yolg'iz belgini LibreOffice tirnoqqa olmaydi, yonida ingichka bo'shliq bo'lsa oladi
+            text = "\u2217" if text == "*" else text
+            new = _run(text + "\u200a" if index == 0 else "\u200a" + text, item, literal=True)
+            parent.replace(item, new)
+            items[index] = new
+
+
 def _rewrite(runs, before_bracket):
     text, source = "", []
     for run in runs:
@@ -45,6 +66,11 @@ def _rewrite(runs, before_bracket):
         token, like = match.group(), source[match.start()]
         if token == "," and before_bracket and match.end() == len(text) and result and result[-1][0][-1].isdigit():
             result[-1] = (result[-1][0] + ",", result[-1][1], True)  # davriy kasr: 0,(46)
+        elif _upright(like) and re.fullmatch("[A-Za-z]+", token):
+            if result and result[-1][3:]:
+                result[-1] = (result[-1][0] + token, like, True, "name")  # sin, log, tg
+            else:
+                result.append((token, like, True, "name"))
         elif token == "-":
             result.append(("\u2212", like, False))
         elif token[0].isdigit():
@@ -55,7 +81,7 @@ def _rewrite(runs, before_bracket):
             result += [(letter, like, False) for letter in token]
         else:
             result.append((token, like, False))
-    return [_run(*item) for item in result]
+    return [_run(*item[:3]) for item in result]
 
 
 def _fix_runs(parent):
@@ -126,6 +152,7 @@ def fix_math(root):
         for parent in [formula, *formula.iter()]:
             if parent.find(Q + "r") is not None:
                 _fix_runs(parent)
+                _fix_lonely_signs(parent)
         for name in ("sSup", "sSub", "sSubSup"):
             for power in formula.iter(Q + name):
                 base = power.find(Q + "e")
