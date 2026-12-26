@@ -307,7 +307,7 @@ class TelegramAccountTests(TestCase):
     def test_stranger_gets_registration_button(self, bot):
         from telegram_app.chat import handle
         bot.side_effect = lambda method, payload=None, document=None: {
-            "getChatMenuButton": {"web_app": {"url": "https://sayt/telegram/app/"}}, "sendMessage": {"message_id": 9}}.get(method)
+            "getWebhookInfo": {"url": "https://sayt/telegram/webhook/"}, "sendMessage": {"message_id": 9}}.get(method)
         for _ in range(2):
             handle({"message": {"chat": {"id": 805, "type": "private"}, "from": {"id": 805}, "text": "/start"}})
         sent = [c.args[1] for c in bot.call_args_list if c.args[0] == "sendMessage"]

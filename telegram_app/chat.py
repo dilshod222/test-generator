@@ -30,9 +30,10 @@ def app_markup(url):
 
 def send_app_button(chat, text):
     """Ilova tugmasi chatda bitta bo'ladi: oldingi xabardan olib tashlanadi."""
-    button = bot_call("getChatMenuButton")
-    url = (button.get("web_app") or {}).get("url")
-    if not url:
+    # Menyu tugmasini Telegram bir necha daqiqa eski manzil bilan qaytaradi, webhook esa doim yangi.
+    site, webhook, _ = (bot_call("getWebhookInfo").get("url") or "").partition("/telegram/webhook/")
+    url = site + "/telegram/app/"
+    if not webhook:
         bot_call("sendMessage", {"chat_id": chat, "text": text})
         return
     sent = bot_call("sendMessage", {"chat_id": chat, "text": text, "reply_markup": app_markup(url)})

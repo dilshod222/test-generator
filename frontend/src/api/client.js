@@ -38,9 +38,23 @@ export const api = axios.create({
   xsrfHeaderName: "X-CSRFToken",
 });
 
-// Kirish muddati tugagan bo'lsa — kirish sahifasiga.
+function plainMessage(error) {
+  const status = error?.response?.status;
+  if (error?.code === "ECONNABORTED") return "Javob juda kechikdi. Internetni tekshirib, qayta urinib ko‘ring.";
+  // 502–504 va 52x/530: server yoki havola uzilgan (havola yangilangan bo‘lishi mumkin).
+  if (!error?.response || (status >= 502 && status !== 507)) {
+    return window.Telegram?.WebApp?.initData
+      ? "Sayt bilan aloqa uzildi. Ilovani yopib, botdagi “Test Generator” tugmasidan qayta oching."
+      : "Sayt bilan aloqa uzildi. Internetni tekshiring yoki havolani botdan qayta oching.";
+  }
+  if (status >= 500) return "Saytda xatolik yuz berdi. Birozdan keyin qayta urinib ko‘ring.";
+  return "So‘rov bajarilmadi. Sahifani yangilab, qayta urinib ko‘ring.";
+}
+
+// Kirish muddati tugagan bo'lsa — kirish sahifasiga. Texnik xato matni o'rniga tushunarli xabar.
 api.interceptors.response.use(undefined, (error) => {
   if (error?.response?.status === 401) window.location.assign("/accounts/login/");
+  if (!axios.isCancel(error)) error.message = plainMessage(error);
   return Promise.reject(error);
 });
 
