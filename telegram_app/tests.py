@@ -100,3 +100,21 @@ class MiniAppTests(TestCase):
         record = MiniTest.objects.create(owner_id=456, title="Private", mapping={})
         response = self.client.post("/telegram/check/", {"test_id": record.pk}, **self.header)
         self.assertEqual(response.status_code, 400)
+
+    def test_preview_numbered_paragraphs_without_tables(self):
+        doc = Document()
+        doc.add_paragraph("1. Hisoblang: 2 + 2")
+        for label, value in zip("ABCD", ("4", "3", "2", "1")):
+            doc.add_paragraph(f"{label}) {value}")
+        doc.add_paragraph("Javoblar")
+        table = doc.add_table(rows=2, cols=2)
+        for row, values in zip(table.rows, (("Savol", "Javob"), ("1", "A"))):
+            for cell, value in zip(row.cells, values):
+                cell.text = value
+        stream = BytesIO()
+        doc.save(stream)
+        response = self.client.post("/telegram/preview/", {
+            "file": SimpleUploadedFile("test.docx", stream.getvalue()),
+        }, **self.header)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["questions"][0]["answer"], "A")

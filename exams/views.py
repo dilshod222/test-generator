@@ -1298,81 +1298,29 @@ def cell_to_html(cell):
 
 
 def parse_questions_from_docx(file_path):
-    document = Document(file_path)
+    # Eski import sahifasi ham asosiy test generatori o‘quvchisidan foydalanadi.
+    # Savollar oddiy paragraflarda yoki jadvalda bo‘lishi mumkin.
+    from exams.services.word_question_parser import parse_questions
 
-    if not document.tables:
-        raise ValueError("Word fayl ichida jadval topilmadi.")
+    questions = parse_questions(file_path)
+    if not questions:
+        raise ValueError("Savollar topilmadi. Savollarni raqamlang va A)–D) javoblarni belgilang.")
 
-    table = document.tables[0]
-
-    if len(table.rows) < 2:
-        raise ValueError("Jadvalda savollar yo‘q. Kamida header va 1 ta savol bo‘lishi kerak.")
-
-    questions_data = []
-
-    for row_index, row in enumerate(table.rows[1:], start=2):
-        cells = row.cells
-
-        if len(cells) < 6:
-            continue
-
-        question_html = cell_to_html(cells[0])
-        option_a_html = cell_to_html(cells[1])
-        option_b_html = cell_to_html(cells[2])
-        option_c_html = cell_to_html(cells[3])
-        option_d_html = cell_to_html(cells[4])
-        correct_answer = normalize_correct_answer(cells[5].text)
-
-        question_plain = clean_cell_text(cells[0].text)
-        option_a_plain = clean_cell_text(cells[1].text)
-        option_b_plain = clean_cell_text(cells[2].text)
-        option_c_plain = clean_cell_text(cells[3].text)
-        option_d_plain = clean_cell_text(cells[4].text)
-
-        empty_row = (
-            not question_plain
-            and not option_a_plain
-            and not option_b_plain
-            and not option_c_plain
-            and not option_d_plain
-        )
-
-        if empty_row:
-            continue
-
-        if not question_plain:
-            raise ValueError(f"{row_index}-qatorda savol matni bo‘sh.")
-
-        if not option_a_plain:
-            raise ValueError(f"{row_index}-qatorda A javob bo‘sh.")
-
-        if not option_b_plain:
-            raise ValueError(f"{row_index}-qatorda B javob bo‘sh.")
-
-        if not option_c_plain:
-            raise ValueError(f"{row_index}-qatorda C javob bo‘sh.")
-
-        if not option_d_plain:
-            raise ValueError(f"{row_index}-qatorda D javob bo‘sh.")
-
-        if correct_answer not in ["A", "B", "C", "D"]:
+    result = []
+    for question in questions:
+        answer = question.get("correct_original_label", "")
+        if answer not in ("A", "B", "C", "D"):
             raise ValueError(
-                f"{row_index}-qatorda to‘g‘ri javob noto‘g‘ri. Faqat A, B, C yoki D bo‘lishi kerak."
+                f"{question['source_number']}-savol javob kaliti topilmadi. "
+                "Javobni hujjatga kiriting yoki Testlar bo‘limida javoblarni qo‘lda belgilang."
             )
-
-        questions_data.append({
-            "text": question_html or f"<p>{question_plain}</p>",
-            "option_a": option_a_html or f"<p>{option_a_plain}</p>",
-            "option_b": option_b_html or f"<p>{option_b_plain}</p>",
-            "option_c": option_c_html or f"<p>{option_c_plain}</p>",
-            "option_d": option_d_html or f"<p>{option_d_plain}</p>",
-            "correct_answer": correct_answer,
+        options = {option["original_label"]: option["cell"] for option in question["options"]}
+        result.append({
+            "text": cell_to_html(question["question_cell"]),
+            **{f"option_{label.lower()}": cell_to_html(options[label]) for label in "ABCD"},
+            "correct_answer": answer,
         })
-
-    if not questions_data:
-        raise ValueError("Word fayldan savollar o‘qilmadi.")
-
-    return questions_data
+    return result
 
 
 def question_set_import_word(request):
