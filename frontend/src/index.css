@@ -951,3 +951,12 @@ body {
   .admin-totals > div { padding: 10px 14px; border-radius: 16px; }
   .admin-totals strong { font-size: 1.4rem; }
 }
+
+/* Online test: kompyuterda savollar ro'yxati chapda, telefonda savolning ostida */
+.online-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; }
+.online-nav { position: sticky; top: 16px; }
+@media (max-width: 900px) {
+  .online-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .online-layout__nav { order: 2; }
+  .online-nav { position: static; }
+}

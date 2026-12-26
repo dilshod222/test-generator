@@ -844,8 +844,12 @@ def append_child_before_sectpr(body, child):
 
 def build_temp_docx_from_elements(elements, output_path):
     document = Document()
+    wide = any(local_name(getattr(node, "tag", "")) in {"drawing", "pict", "object", "tbl"}
+               for element in elements for node in element.iter())
 
     for section in document.sections:
+        if not wide:
+            section.page_width = Inches(4.6)  # telefonda matn mayda bo'lib qolmasligi uchun
         section.top_margin = Inches(0.15)
         section.bottom_margin = Inches(0.15)
         section.left_margin = Inches(0.2)
@@ -1154,7 +1158,7 @@ def render_pdf_first_page_to_data_url(pdf_path):
         pdf = fitz.open(pdf_path)
         page = pdf.load_page(0)
 
-        matrix = fitz.Matrix(2.0, 2.0)
+        matrix = fitz.Matrix(3.0, 3.0)
         pixmap = page.get_pixmap(matrix=matrix, alpha=False)
 
         image_bytes = pixmap.tobytes("png")
