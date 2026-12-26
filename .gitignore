@@ -26,3 +26,9 @@ frontend/dist_web/
 __pycache__/
 *.py[cod]
 !frontend/.env.web
+
+server_zaxira/
+deploy/data/
+deploy/zaxira/
+deploy/caddy/
+deploy/.env

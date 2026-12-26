@@ -20,3 +20,7 @@ staticfiles
 .idea
 tools
 frontend/src/Новая папка
+deploy/data
+deploy/zaxira
+deploy/caddy
+server_zaxira

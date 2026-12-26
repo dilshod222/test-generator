@@ -1,0 +1,44 @@
+# Doimiy server: sayt, bot va HTTPS. Server qayta yonganda hammasi o'zi ishga tushadi.
+# Sozlamalar .env faylida (GitHub'ga yuklanmaydi), ma'lumotlar data/ papkasida.
+name: test-generator
+x-sayt: &sayt
+  image: test-generator
+  env_file: .env
+  environment:
+    DEBUG: "False"
+    ALLOWED_HOSTS: "${SAYT},localhost"
+    CSRF_TRUSTED_ORIGINS: "https://${SAYT}"
+    REQUIRE_ACCOUNTS: "1"
+  volumes: ["./data:/data"]
+  restart: unless-stopped
+  logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+services:
+  sayt:
+    <<: *sayt
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    init: true
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://localhost:8000/accounts/login/', headers={'X-Forwarded-Proto': 'https'}), timeout=10)"]
+      interval: 30s
+      timeout: 15s
+      retries: 4
+      start_period: 120s
+      start_interval: 3s
+
+  # Botni faqat bitta server boshqaradi. Ko'chirish kunigacha yoqilmaydi:  docker compose --profile bot up -d
+  bot:
+    <<: *sayt
+    profiles: [bot]
+    init: true
+    depends_on: {sayt: {condition: service_healthy}}
+    command: sh -c 'python manage.py telegram_menu "https://$$SAYT" && exec python manage.py telegram_menu "https://$$SAYT" --watch'
+
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    environment: {SAYT: "${SAYT}"}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "./caddy:/data"]
+    depends_on: [sayt]

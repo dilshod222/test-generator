@@ -1,0 +1,12 @@
+{$SAYT} {
+	encode zstd gzip
+	request_body {
+		max_size 250MB
+	}
+	reverse_proxy sayt:8000 {
+		lb_try_duration 30s
+		transport http {
+			response_header_timeout 5m
+		}
+	}
+}
