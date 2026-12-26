@@ -20,10 +20,7 @@ SECRET_KEY = os.getenv(
 
 DEBUG = os.getenv("DEBUG", "True") == "True"
 
-ALLOWED_HOSTS = [
-    "127.0.0.1",
-    "localhost",
-]
+ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
 CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5173",
@@ -46,7 +43,8 @@ INSTALLED_APPS = [
     "corsheaders",
 
     "exams",
-    "api"
+    "api",
+    "telegram_app",
 ]
 
 # =========================
@@ -55,6 +53,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
 
+    "config.basic_auth.SiteBasicAuthMiddleware",
     "corsheaders.middleware.CorsMiddleware",
 
     "django.middleware.security.SecurityMiddleware",
@@ -163,7 +162,7 @@ STATICFILES_DIRS = []
 
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": ("exams.database_storage.DatabaseFileStorage" if os.getenv("DATABASE_FILE_STORAGE") == "1" else "django.core.files.storage.FileSystemStorage"),
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
@@ -204,3 +203,13 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.AllowAny",
     ],
 }
+
+PRIVATE_MEDIA = os.getenv("PRIVATE_MEDIA") == "1"
+if os.getenv("REQUIRE_SITE_AUTH") == "1":
+    if not os.getenv("SITE_USERNAME") or not os.getenv("SITE_PASSWORD") or DEBUG or SECRET_KEY.startswith("django-insecure-"):
+        raise RuntimeError("Server uchun maxfiy kalit va sayt parolini sozlang.")
+FRONTEND_DIST_DIR = Path(os.getenv("FRONTEND_DIST_DIR", str(BASE_DIR / "frontend" / "dist")))
+if not FRONTEND_DIST_DIR.is_dir():
+    FRONTEND_DIST_DIR = None
+else:
+    WHITENOISE_ROOT = FRONTEND_DIST_DIR

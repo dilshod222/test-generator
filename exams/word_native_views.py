@@ -362,7 +362,7 @@ def copy_cell_content_as_paragraphs(
 # WORD TABLE PARSER
 # ============================================================
 
-def parse_native_questions_from_docx(file_path):
+def parse_native_questions_from_docx(file_path, allow_missing_answers=False):
     """
     Word jadvaldan savollarni o‘qiydi.
 
@@ -454,7 +454,7 @@ def parse_native_questions_from_docx(file_path):
         if is_empty_row:
             continue
 
-        if not correct_answer:
+        if not correct_answer and not allow_missing_answers:
             raise ValueError(
                 f"{row_index}-qatorda to‘g‘ri javob noto‘g‘ri. Faqat A, B, C yoki D bo‘lishi kerak."
             )
@@ -985,6 +985,8 @@ def build_variant_docx(
             "question_number": output_question_number,
             "correct_answer": correct_new_label,
             "source_row": question["source_row"],
+            "source_number": question.get("source_number", question["source_row"] - 1),
+            "options": [{"original_label": o["original_label"], "label": o["new_label"]} for o in options],
         })
 
     if include_answer_sheet:

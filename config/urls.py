@@ -1,10 +1,23 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
+from django.http import FileResponse
+from django.http import Http404
+from django.core.files.storage import default_storage
+
+def private_media(request, name):
+    if not default_storage.exists(name):
+        raise Http404
+    return FileResponse(default_storage.open(name, "rb"))
+
+def frontend_index(request):
+    return FileResponse(open(settings.FRONTEND_DIST_DIR / "index.html", "rb"), content_type="text/html")
+
 urlpatterns = [
+    path("telegram/", include("telegram_app.urls")),
     path(
         "",
         RedirectView.as_view(url="/dashboard/", permanent=False),
@@ -23,8 +36,14 @@ urlpatterns = [
     path("api/", include("api.urls")),
 ]
 
-if settings.DEBUG:
+if settings.FRONTEND_DIST_DIR:
+    urlpatterns.insert(1, re_path(r"^(?!api/|admin/|django/|static/|media/|telegram/).*$", frontend_index))
+
+if settings.DEBUG and not settings.PRIVATE_MEDIA:
     urlpatterns += static(
         settings.MEDIA_URL,
         document_root=settings.MEDIA_ROOT,
     )
+
+if settings.PRIVATE_MEDIA:
+    urlpatterns.insert(0, re_path(r"^media/(?P<name>.+)$", private_media))

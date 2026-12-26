@@ -1,0 +1,20 @@
+.git
+.venv
+venv
+**/node_modules
+**/__pycache__
+**/*.pyc
+.env*
+**/.env*
+media
+db*.sqlite3*
+build
+dist
+frontend/dist
+staticfiles
+*.rar
+*.zip
+*.log
+.idea
+tools
+frontend/src/Новая папка

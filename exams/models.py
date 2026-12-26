@@ -316,3 +316,8 @@ class WordNativeScanResult(models.Model):
 
     def __str__(self):
         return f"{self.file_name} - {self.correct_count}/{self.total_questions}"
+
+class StoredProjectFile(models.Model):
+    name = models.CharField(max_length=500, primary_key=True)
+    data = models.BinaryField()
+    updated_at = models.DateTimeField(auto_now=True)
