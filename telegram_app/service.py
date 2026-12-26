@@ -62,6 +62,17 @@ def download_file(file_id):
         raise ValueError("Telegramdan fayl olinmadi.") from None
 
 
+def resolve(host):
+    """Manzilni to'g'ridan-to'g'ri Cloudflare DNS'dan so'raydi: yangi havolani oddiy DNS bir necha daqiqa topmaydi."""
+    request = urllib.request.Request(f"https://1.1.1.1/dns-query?name={host}&type=A",
+                                     headers={"Accept": "application/dns-json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return next((a["data"] for a in json.load(response).get("Answer", []) if a["type"] == 1), None)
+    except Exception:
+        return None
+
+
 def bot_call(method, payload=None, document=None):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     if not token:

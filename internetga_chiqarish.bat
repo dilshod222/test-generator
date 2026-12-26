@@ -40,22 +40,11 @@ rem Asosiy hisob (login/parol .env.server da) va eski testlarni unga biriktirish
 venv\Scripts\python manage.py ensure_owner
 venv\Scripts\python manage.py collectstatic --noinput >nul
 
-echo Server ishga tushmoqda...
-start "Test Generator server (yopmang)" /min venv\Scripts\waitress-serve --listen=127.0.0.1:%PORT% --trusted-proxy=127.0.0.1 --trusted-proxy-headers=x-forwarded-proto --threads=8 config.wsgi:application
-
-if exist tools\tunnel_bot.log del tools\tunnel_bot.log
-if exist tools\havola.txt del tools\havola.txt
-start "Cloudflare tunnel (yopmang)" /min tools\cloudflared.exe tunnel --no-autoupdate --url http://127.0.0.1:%PORT% --logfile tools\tunnel_bot.log
-
-echo Havola kutilmoqda...
-powershell -NoProfile -Command "$u=$null; for($i=0;$i -lt 60 -and -not $u;$i++){Start-Sleep 1; if(Test-Path 'tools\tunnel_bot.log'){ $m=Select-String -Path 'tools\tunnel_bot.log' -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' | Select-Object -First 1; if($m){$u=$m.Matches[0].Value}}}; if($u){Set-Content -Path 'tools\havola.txt' -Value $u; Write-Host ''; Write-Host ('SAYT HAVOLASI: ' + $u) -ForegroundColor Green} else {Write-Host 'Havola topilmadi, tools\tunnel_bot.log ni tekshiring' -ForegroundColor Red}"
-rem Botdagi "Test Generator" tugmasini yangi havolaga ulash (token .env.server da)
-if defined TELEGRAM_BOT_TOKEN if exist tools\havola.txt (
-  for /f "usebackq delims=" %%u in ("tools\havola.txt") do venv\Scripts\python manage.py telegram_menu %%u
-  for /f "usebackq delims=" %%u in ("tools\havola.txt") do start "Bot kuzatuvchisi (yopmang)" /min venv\Scripts\python manage.py telegram_menu %%u --watch
-)
 echo.
 echo Login: %SITE_USERNAME%
 echo Parol: %SITE_PASSWORD%
-echo Uchta kichik oyna (server, tunnel, bot) ochiq turgan paytda sayt ishlaydi.
+echo Shu oyna ochiq turgan paytda sayt ishlaydi. Server, tunnel yoki bot to'xtasa, o'zi qayta yoqiladi.
+echo.
+rem Server, tunnel va bot kuzatuvchisini yoqadi va ushlab turadi (jurnal: tools\xizmat.log)
+venv\Scripts\python -X utf8 internet_xizmati.py
 pause

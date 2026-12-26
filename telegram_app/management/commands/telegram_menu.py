@@ -1,12 +1,13 @@
 import os
 import time
+from urllib.parse import urlsplit
 
 from django.core.management.base import BaseCommand, CommandError
 
 from telegram_app.chat import app_markup
 from telegram_app.models import AppButton
 from telegram_app.notify import send_pending
-from telegram_app.service import bot_call
+from telegram_app.service import bot_call, resolve
 from telegram_app.storage import sweep
 
 
@@ -61,5 +62,12 @@ class Command(BaseCommand):
         self.stdout.write("Bot yangi manzilga ulandi.")
 
     def set_webhook(self):
-        bot_call("setWebhook", {"url": self.webhook, "secret_token": self.secret,
-                                "allowed_updates": ["message", "callback_query"]})
+        data = {"url": self.webhook, "secret_token": self.secret, "allowed_updates": ["message", "callback_query"]}
+        try:
+            bot_call("setWebhook", data)
+        except ValueError:
+            # Telegram yangi manzilni hali topa olmasa, IP manzilini o'zimiz aytamiz.
+            address = resolve(urlsplit(self.webhook).hostname)
+            if not address:
+                raise
+            bot_call("setWebhook", {**data, "ip_address": address})
