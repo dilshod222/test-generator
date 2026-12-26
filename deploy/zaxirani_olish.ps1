@@ -10,7 +10,7 @@ $fayl = Join-Path $Papka "$kun.tar"
 if (Test-Path $fayl) { "Bugungi nusxa bor: $fayl"; exit }
 cmd /c "ssh -i `"$Kalit`" -o BatchMode=yes $Server `"sudo tar -C /opt/test-generator/deploy/zaxira -cf - $kun`" > `"$fayl.qisman`""
 if ($LASTEXITCODE -ne 0) { Remove-Item "$fayl.qisman"; throw 'Nusxa olinmadi' }
-tar -tf "$fayl.qisman" | Out-Null
+& "$env:SystemRoot\System32\tar.exe" -tf "$fayl.qisman" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Nusxa buzuq' }
 Move-Item "$fayl.qisman" $fayl
 Get-ChildItem $Papka -Filter '20*.tar' | Sort-Object Name -Descending | Select-Object -Skip 7 | Remove-Item
