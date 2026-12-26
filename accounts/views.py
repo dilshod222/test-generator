@@ -12,7 +12,7 @@ from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .forms import RegisterForm, check_password_strength, check_username
-from .owner import is_owner
+from .owner import acting_owner, is_owner
 
 HOME = "/dashboard"
 LOGIN_ATTEMPTS, LOGIN_WINDOW = 10, 15 * 60
@@ -106,7 +106,7 @@ def logout_view(request):
 @require_GET
 def me(request):
     if not settings.ACCOUNTS or not request.user.is_authenticated:
-        return JsonResponse({"accounts": settings.ACCOUNTS})
+        return JsonResponse({"accounts": settings.ACCOUNTS, "owner": bool(not settings.ACCOUNTS and acting_owner(request))})
     return JsonResponse({"accounts": True, "username": request.user.username,
                          "name": request.user.first_name or request.user.username,
                          "owner": is_owner(request.user)})
@@ -146,9 +146,10 @@ def profile(request):
 @require_GET
 def users(request):
     """Kimlar ro'yxatdan o'tgan va foydalanyapti. Faqat asosiy hisob uchun."""
-    if not settings.ACCOUNTS or not is_owner(request.user):
+    main = acting_owner(request)
+    if not main:
         return JsonResponse({"detail": "Topilmadi."}, status=404)
-    from exams.models import WordNativeScanResult, WordNativeTest
+    from exams.models import WordNativeScanResult, WordNativeTest, WordNativeVariant
     from exams.scope import owned_by_everyone
     from telegram_app.models import AllowedUser
     with owned_by_everyone():
@@ -156,16 +157,19 @@ def users(request):
                  .values("owner").annotate(n=Count("pk")).values("n"))
         scans = (WordNativeScanResult.objects.order_by().filter(session__native_test__owner=OuterRef("pk"))
                  .values("session__native_test__owner").annotate(n=Count("pk")).values("n"))
+        variants = (WordNativeVariant.objects.order_by().filter(native_test__owner=OuterRef("pk"))
+                    .values("native_test__owner").annotate(n=Count("pk")).values("n"))
         last_test = (WordNativeTest.objects.filter(owner=OuterRef("pk")).order_by("-created_at").values("created_at")[:1])
     linked = AllowedUser.objects.filter(account=OuterRef("pk")).values("account").annotate(n=Count("pk")).values("n")
     rows = get_user_model().objects.annotate(
         tests=Coalesce(Subquery(tests), 0), scans=Coalesce(Subquery(scans), 0),
+        variants=Coalesce(Subquery(variants), 0),
         last_test=Subquery(last_test), telegram=Coalesce(Subquery(linked), 0)
     ).select_related("activity").order_by("-date_joined")
     return JsonResponse({"users": [{
         "id": u.pk, "name": u.first_name or u.username, "username": u.username, "joined": u.date_joined,
         "last_seen": u.activity.last_seen if hasattr(u, "activity") else None,
-        "tests": u.tests, "scans": u.scans, "last_test": u.last_test, "telegram": bool(u.telegram), "you": u.pk == request.user.pk,
+        "tests": u.tests, "scans": u.scans, "variants": u.variants, "last_test": u.last_test, "telegram": bool(u.telegram), "you": u.pk == main.pk,
     } for u in rows]})
 
 
@@ -173,7 +177,8 @@ def users(request):
 @require_POST
 def delete_user(request, user_id):
     """Hisobni testlari bilan butunlay o'chiradi. Faqat sayt egasi uchun."""
-    if not settings.ACCOUNTS or not is_owner(request.user):
+    main = acting_owner(request)
+    if not main:
         return JsonResponse({"detail": "Topilmadi."}, status=404)
     from exams.models import WordNativeMonitoring, WordNativeTest
     from exams.scope import owned_by_everyone
@@ -182,7 +187,7 @@ def delete_user(request, user_id):
         user = get_user_model().objects.select_for_update().filter(pk=user_id).first()
         if not user:
             return JsonResponse({"detail": "Bu hisob allaqachon o‘chirilgan."}, status=404)
-        if user.pk == request.user.pk or is_owner(user):
+        if user.pk == main.pk or is_owner(user):
             return JsonResponse({"detail": "Sayt egasining hisobini o‘chirib bo‘lmaydi."}, status=400)
         # Tasdiqlashdan keyin yangi test qo'shilgan bo'lsa, u bilmasdan o'chib ketmasin.
         if request.POST.get("tests") != str(WordNativeTest.objects.filter(owner=user).count()):

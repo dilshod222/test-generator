@@ -31,7 +31,7 @@ if not exist tools\cloudflared.exe (
 echo Sayt sahifalari yig'ilmoqda...
 pushd frontend
 set VITE_API_BASE_URL=/api
-call npx vite build --outDir dist_web >nul
+call npx vite build --mode web --outDir dist_web >nul
 popd
 
 venv\Scripts\python -m pip install --quiet waitress

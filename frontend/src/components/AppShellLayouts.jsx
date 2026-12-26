@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { Box } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import {
   IconChevronLeft,
   IconChevronRight,
   IconDashboard,
   IconFileDescription,
   IconLogout,
+  IconMenu2,
   IconUser,
   IconUsers,
+  IconX,
 } from "@tabler/icons-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
@@ -29,6 +32,13 @@ const navItems = [
       path.startsWith("/title-page") || path.startsWith("/answer-sheet"),
   },
 ];
+
+const adminItem = {
+  to: "/users",
+  label: "Admin panel",
+  icon: IconUsers,
+  isActive: (path) => path.startsWith("/users"),
+};
 
 const STORAGE_KEY = "sidebar-collapsed";
 
@@ -62,6 +72,19 @@ export default function AppShellLayouts({ children }) {
     return () => window.removeEventListener("account-changed", load);
   }, []);
 
+  // Telefonda menyu yon panelda turadi va tugma bilan ochiladi.
+  const isPhone = useMediaQuery("(max-width: 900px)", false, { getInitialValueInEffect: false });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = () => setMenuOpen(false);
+  const items = account?.owner ? [...navItems, adminItem] : navItems;
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
   async function handleLogout() {
     try {
       await logout();
@@ -72,8 +95,18 @@ export default function AppShellLayouts({ children }) {
   }
 
   return (
-    <Box className="shell" data-collapsed={collapsed}>
-      <aside className="sidebar">
+    <Box className="shell" data-collapsed={collapsed && !isPhone} data-menu={menuOpen && isPhone}>
+      <header className="topbar">
+        <button type="button" className="topbar__menu" onClick={() => setMenuOpen(true)} aria-label="Menyuni ochish" aria-expanded={menuOpen} aria-controls="asosiy-panel">
+          <IconMenu2 size={22} />
+        </button>
+        <Link to="/dashboard" className="topbar__brand">Test Generator</Link>
+      </header>
+      <div className="menu-shade" onClick={closeMenu} aria-hidden="true" />
+      <aside className="sidebar" id="asosiy-panel">
+        <button type="button" className="sidebar__close" onClick={closeMenu} aria-label="Menyuni yopish">
+          <IconX size={20} />
+        </button>
         <button
           type="button"
           className="sidebar__toggle"
@@ -87,7 +120,7 @@ export default function AppShellLayouts({ children }) {
         <button
           type="button"
           className="brand-link"
-          onClick={() => navigate("/dashboard")}
+          onClick={() => { closeMenu(); navigate("/dashboard"); }}
           aria-label="Test Generator, bosh sahifa"
         >
           <LogoMark size={48} />
@@ -97,10 +130,11 @@ export default function AppShellLayouts({ children }) {
         </button>
 
         <nav className="sidenav" aria-label="Asosiy menyu">
-          {navItems.map(({ to, label, icon: Icon, isActive }) => (
+          {items.map(({ to, label, icon: Icon, isActive }) => (
             <Link
               key={to}
               to={to}
+              onClick={closeMenu}
               className="sidenav__link"
               data-active={isActive(pathname)}
               title={label}
@@ -113,15 +147,10 @@ export default function AppShellLayouts({ children }) {
 
         {account?.username ? (
           <div className="account">
-            <Link to="/profile" className="account__name" title="Hisobim: login va parol">
+            <Link to="/profile" onClick={closeMenu} className="account__name" title="Hisobim: login va parol">
               <IconUser size={20} />
               <span>{account.name}</span>
             </Link>
-            {account.owner ? (
-              <Link to="/users" className="account__logout" aria-label="Foydalanuvchilar" title="Foydalanuvchilar">
-                <IconUsers size={20} />
-              </Link>
-            ) : null}
             <button type="button" className="account__logout" onClick={handleLogout} aria-label="Hisobdan chiqish" title="Hisobdan chiqish">
               <IconLogout size={20} />
             </button>

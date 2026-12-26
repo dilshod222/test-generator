@@ -27,3 +27,12 @@ class AllowedUser(models.Model):
     user_id = models.BigIntegerField(primary_key=True)
     account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class TestFile(models.Model):
+    """Testning Telegramdagi tiklash fayli. local: katta fayllar hozir serverda ham bor."""
+    test = models.OneToOneField("exams.WordNativeTest", on_delete=models.CASCADE, primary_key=True, related_name="+")
+    file_id = models.CharField(max_length=255)
+    signature = models.CharField(max_length=64)
+    local = models.BooleanField(default=True)
+    used_at = models.DateTimeField()

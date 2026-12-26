@@ -1,67 +1,126 @@
-import { useEffect, useState } from "react";
-import { Badge, Card, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { useCallback, useEffect, useState } from "react";
+import { ActionIcon, Badge, Card, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { IconTrash } from "@tabler/icons-react";
 
-import { getUsers } from "../api/client";
+import { deleteUser, getUsers } from "../api/client";
+import ConfirmModal from "../components/ui/ConfirmModal";
 import ErrorState from "../components/ui/ErrorState";
 import LoadingState from "../components/ui/LoadingState";
 import PageHeader from "../components/ui/PageHeader";
+import { useToast } from "../components/ui/ToastProvider";
 
 const pad = (number) => String(number).padStart(2, "0");
 
-function formatDate(value) {
-  if (!value) return "hali kirmagan";
+function formatDate(value, empty) {
+  if (!value) return empty;
   const date = new Date(value);
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 const isOnline = (value) => Boolean(value) && Date.now() - new Date(value).getTime() < 10 * 60 * 1000;
+const sum = (users, field) => users.reduce((total, user) => total + user[field], 0);
+
+function deleteWarning(user) {
+  if (!user) return "";
+  const work = user.tests
+    ? `Uning ${user.tests} ta testi, ${user.variants} ta varianti va ${user.scans} ta tekshirilgan varag‘i ham butunlay o‘chadi. `
+    : "Bu hisobda test yo‘q. ";
+  return `“${user.name}” (${user.username}) hisobi o‘chiriladi. ${work}Buni qaytarib bo‘lmaydi.`;
+}
 
 export default function UsersPage() {
+  const { showToast } = useToast();
   const [users, setUsers] = useState(null);
   const [error, setError] = useState("");
+  const [selected, setSelected] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    getUsers()
-      .then(setUsers)
-      .catch((requestError) => {
-        setUsers([]);
-        setError(requestError?.response?.status === 404
-          ? "Bu sahifa faqat sayt egasiga ochiq."
-          : "Ro‘yxatni yuklab bo‘lmadi. Sahifani yangilang.");
-      });
-  }, []);
+  const load = useCallback(() => getUsers()
+    .then((rows) => { setUsers(rows); setError(""); })
+    .catch((requestError) => {
+      setUsers([]);
+      setError(requestError?.response?.status === 404
+        ? "Bu sahifa faqat sayt egasiga ochiq."
+        : "Ro‘yxatni yuklab bo‘lmadi. Sahifani yangilang.");
+    }), []);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function handleDelete() {
+    setDeleting(true);
+    try {
+      await deleteUser(selected);
+      showToast({ type: "success", title: "Hisob o‘chirildi", message: selected.name });
+    } catch (requestError) {
+      showToast({ type: "error", title: "Hisob o‘chirilmadi", message: requestError?.response?.data?.detail || "Qayta urinib ko‘ring." });
+    }
+    await load();
+    setDeleting(false);
+    setSelected(null);
+  }
 
   if (!users) return <LoadingState />;
 
+  const totals = [
+    ["foydalanuvchi", users.length],
+    ["test", sum(users, "tests")],
+    ["variant", sum(users, "variants")],
+    ["tekshirilgan varaq", sum(users, "scans")],
+  ];
+
   return (
     <Stack gap="lg">
-      <PageHeader
-        title="Foydalanuvchilar"
-        description={error ? "" : `${users.length} ta hisob. Bu sahifani faqat siz ko‘rasiz.`}
-      />
+      <PageHeader title="Admin panel" description={error ? "" : "Bu sahifani faqat siz ko‘rasiz."} />
       <ErrorState message={error} />
-      <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing="lg">
+      {error ? null : (
+        <div className="admin-totals">
+          {totals.map(([label, value]) => (
+            <div key={label}><strong>{value}</strong><span>{label}</span></div>
+          ))}
+        </div>
+      )}
+      <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing={{ base: "sm", sm: "lg" }}>
         {users.map((user) => (
-          <Card key={user.id} withBorder radius="xl" p="lg">
+          <Card key={user.id} withBorder radius="xl" p={{ base: "md", sm: "lg" }}>
             <Stack gap="sm">
               <Group justify="space-between" wrap="nowrap" align="flex-start">
                 <div style={{ minWidth: 0 }}>
                   <Title order={4} lineClamp={2}>{user.name}</Title>
                   <Text c="dimmed" size="sm" truncate>{user.username}</Text>
                 </div>
-                {isOnline(user.last_seen) ? <Badge color="cyan" variant="light" style={{ flex: "none" }}>Hozir faol</Badge> : null}
+                {user.you ? <Badge color="yellow" variant="light" style={{ flex: "none" }}>Siz</Badge> : (
+                  <ActionIcon size="lg" radius="xl" color="red" variant="light" aria-label={`${user.username} hisobini o‘chirish`} onClick={() => setSelected(user)}>
+                    <IconTrash size={18} />
+                  </ActionIcon>
+                )}
               </Group>
-              <Group gap="xs">
-                <Badge color="dark" variant="light">{user.tests} ta test</Badge>
-                {user.telegram ? <Badge variant="light">Telegram ulangan</Badge> : null}
-                {user.you ? <Badge color="yellow" variant="light">Siz</Badge> : null}
-              </Group>
-              <Text size="sm">Ro‘yxatdan o‘tgan: {formatDate(user.joined)}</Text>
-              <Text size="sm">Oxirgi faollik: {formatDate(user.last_seen)}</Text>
+              <div className="admin-counts">
+                <div><strong>{user.tests}</strong><span>test</span></div>
+                <div><strong>{user.variants}</strong><span>variant</span></div>
+                <div><strong>{user.scans}</strong><span>varaq</span></div>
+              </div>
+              <Text size="sm">Ro‘yxatdan o‘tgan: {formatDate(user.joined, "noma’lum")}</Text>
+              <Text size="sm">Oxirgi test: {formatDate(user.last_test, "hali yo‘q")}</Text>
+              <Text size="sm">Oxirgi faollik: {formatDate(user.last_seen, "hali kirmagan")}</Text>
+              {isOnline(user.last_seen) || user.telegram ? (
+                <Group gap="xs">
+                  {isOnline(user.last_seen) ? <Badge color="cyan" variant="light">Hozir faol</Badge> : null}
+                  {user.telegram ? <Badge variant="light">Telegram ulangan</Badge> : null}
+                </Group>
+              ) : null}
             </Stack>
           </Card>
         ))}
       </SimpleGrid>
+      <ConfirmModal
+        opened={Boolean(selected)}
+        title="Hisobni o‘chirish"
+        message={deleteWarning(selected)}
+        confirmLabel="Hisobni o‘chirish"
+        loading={deleting}
+        onClose={() => { if (!deleting) setSelected(null); }}
+        onConfirm={handleDelete}
+      />
     </Stack>
   );
 }

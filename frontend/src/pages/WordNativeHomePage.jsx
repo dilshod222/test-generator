@@ -233,8 +233,8 @@ export default function WordNativeHomePage() {
 
       {!errorMessage && monitorings.length > 0 ? (
         <>
-        <Text c="dimmed" size="sm">Kartalarni sichqoncha bilan bosib surib tartiblang.</Text>
-        <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing="lg">
+        <Text className="desktop-only" c="dimmed" size="sm">Kartalarni sichqoncha bilan bosib surib tartiblang.</Text>
+        <SimpleGrid cols={{ base: 2, sm: 2, xl: 3 }} spacing={{ base: "xs", sm: "lg" }}>
           {orderedMonitorings.map((monitoring, index) => (
             <SortableCard key={monitoring.id} id={monitoring.id} dragProps={dragProps}>
             <Card
@@ -258,14 +258,14 @@ export default function WordNativeHomePage() {
                     >
                       <IconTrash size={18} />
                     </Button>
-                    <IconFolder size={28} />
+                    <IconFolder className="desktop-only" size={28} />
                   </Group>
                 </Group>
                 <div>
                   <Title order={4} lineClamp={2}>{monitoring.title}</Title>
-                  <Text c="dimmed" size="sm" mt={6}>Sinf va fanlar bo‘yicha testlar</Text>
+                  <Text className="desktop-only" c="dimmed" size="sm" mt={6}>Sinf va fanlar bo‘yicha testlar</Text>
                 </div>
-                <Group justify="space-between">
+                <Group className="desktop-only" justify="space-between">
                   <Badge color="dark" variant="white">{monitoring.tests_count || 0} ta test</Badge>
                   <Button color="dark" radius="xl" onClick={(event) => { event.stopPropagation(); navigate(`/dashboard/monitorings/${monitoring.id}`); }}>
                     Ochish

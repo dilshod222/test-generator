@@ -112,9 +112,8 @@ def _check(manifest):
         test["subject"] = "other"
 
 
-def restore_backup(upload):
-    """Faylni joriy foydalanuvchining yangi testi qilib ochadi."""
-    saved = []
+def read_backup(upload):
+    """(ma'lumotlar, asl fayl, {variant raqami: DOCX}) qaytaradi. Bazaga tegmaydi."""
     try:
         with zipfile.ZipFile(upload) as archive:
             if sum(item.file_size for item in archive.infolist()) > MAX_UNPACKED:
@@ -141,30 +140,41 @@ def restore_backup(upload):
                         document.writestr(name, part(digest))
                 return output.getvalue()
 
-            def save(field, entry):
-                name = os.path.basename(str(entry["name"]).replace("\\", "/"))[-80:]
-                if not name.lower().endswith((".docx", ".doc", ".pdf", ".zip", ".rar")):
+            for entry in (manifest["original"], *(item["file"] for item in manifest["variants"] if item["file"])):
+                entry["name"] = os.path.basename(str(entry["name"]).replace("\\", "/"))[-80:]
+                if not entry["name"].lower().endswith((".docx", ".doc", ".pdf", ".zip", ".rar")):
                     raise ValueError(BROKEN)
-                field.save(name, ContentFile(unpack(entry)), save=False)
-                saved.append((field.storage, field.name))
+            return manifest, unpack(manifest["original"]), {
+                item["variant_number"]: unpack(item["file"]) for item in manifest["variants"] if item["file"]}
+    except (KeyError, TypeError, AttributeError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(BROKEN) from error
 
-            with transaction.atomic():
-                fields = {name: manifest["test"][name] for name in TEST_FIELDS}
-                fields.update(title=fields["title"][:255], variant_count=len(manifest["variants"]))
-                test = WordNativeTest(**fields)
-                save(test.original_file, manifest["original"])
-                test.save()
-                for item in manifest["variants"]:
-                    values = {name: item[name] for name in VARIANT_FIELDS}
-                    values["student_full_name"] = values["student_full_name"][:255]
-                    variant = WordNativeVariant(native_test=test, **values)
-                    if item["file"]:
-                        save(variant.docx_file, item["file"])
-                    variant.save()
+
+def restore_backup(upload):
+    """Faylni joriy foydalanuvchining yangi testi qilib ochadi."""
+    manifest, original, documents = read_backup(upload)
+    saved = []
+
+    def save(field, name, data):
+        field.save(name, ContentFile(data), save=False)
+        saved.append((field.storage, field.name))
+
+    try:
+        with transaction.atomic():
+            fields = {name: manifest["test"][name] for name in TEST_FIELDS}
+            fields.update(title=fields["title"][:255], variant_count=len(manifest["variants"]))
+            test = WordNativeTest(**fields)
+            save(test.original_file, manifest["original"]["name"], original)
+            test.save()
+            for item in manifest["variants"]:
+                values = {name: item[name] for name in VARIANT_FIELDS}
+                values["student_full_name"] = values["student_full_name"][:255]
+                variant = WordNativeVariant(native_test=test, **values)
+                if item["file"]:
+                    save(variant.docx_file, item["file"]["name"], documents[item["variant_number"]])
+                variant.save()
         return test
-    except Exception as error:
+    except Exception:
         for storage, name in saved:
             storage.delete(name)
-        if isinstance(error, (KeyError, TypeError, AttributeError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError)):
-            raise ValueError(BROKEN) from error
         raise

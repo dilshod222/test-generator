@@ -183,8 +183,8 @@ export default function WordNativeMonitoringPage() {
         />
       ) : (
         <>
-        <Text c="dimmed" size="sm">Kartalarni sichqoncha bilan bosib surib tartiblang.</Text>
-        <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing="lg">
+        <Text className="desktop-only" c="dimmed" size="sm">Kartalarni sichqoncha bilan bosib surib tartiblang.</Text>
+        <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing={{ base: "xs", sm: "lg" }}>
           {visibleTests.map((test, index) => (
             <SortableCard key={test.id} id={test.id} dragProps={dragProps}>
             <NativeTestCard

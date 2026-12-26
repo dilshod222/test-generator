@@ -117,6 +117,7 @@ export default function NativeTestCard({
         </Group>
 
         <Button
+          className="desktop-only"
           color="dark"
           fullWidth
           radius="xl"

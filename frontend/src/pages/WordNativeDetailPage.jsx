@@ -130,7 +130,7 @@ export default function WordNativeDetailPage() {
           {test?.monitoring_title ? <Badge mt="xs" color="blue" variant="light">{test.monitoring_title}</Badge> : null}
         </Box>
 
-        <Group>
+        <Group className="page-actions">
           <Button radius="xl" onClick={() => navigate(`/dashboard/${testId}/answers`)}>Javoblarni kiritish</Button>
           <Button
             variant="light"

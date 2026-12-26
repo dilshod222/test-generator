@@ -14,6 +14,7 @@ from rest_framework.response import Response
 
 from exams.services.answer_policy import normalize_key, is_full_credit
 from exams.services.download_names import native_test_download_name
+from telegram_app.models import TestFile
 from telegram_app.notify import notify_test
 from exams.models import (
     WordNativeTest,
@@ -301,6 +302,9 @@ def word_native_test_detail_api(request, test_id):
                 questions=questions,
             )
             prebuild_combined_questions_pdf(native_test)
+            # Variantlar yangidan aralashdi: botdagi eski fayllar endi to'g'ri kelmaydi.
+            TestFile.objects.filter(test=native_test).delete()
+            notify_test(native_test, created=True)
 
         except Exception as error:
             return Response(

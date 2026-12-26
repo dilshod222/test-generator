@@ -1,6 +1,9 @@
+import re
 from importlib import import_module
 
 from django.urls import path
+
+from telegram_app.storage import with_files
 
 from . import views
 
@@ -148,3 +151,13 @@ urlpatterns = [
         name="api_word_native_least_worked_questions_pdf_download",
     ),
 ]
+
+# Katta fayllar Telegramda turishi mumkin: shu manzillar ochilganda ular qaytariladi.
+NEEDS_FILES = re.compile(
+    r"answer_key|answer_excel|answer_source|native_backup$|online|zip_download|questions_pdf_download"
+    r"|variant_download|least_worked")
+for pattern in urlpatterns:
+    if NEEDS_FILES.search(pattern.name or ""):
+        pattern.callback = with_files(pattern.callback)
+    elif pattern.name == "api_word_native_test_detail":
+        pattern.callback = with_files(pattern.callback, methods=("PUT", "PATCH"))
