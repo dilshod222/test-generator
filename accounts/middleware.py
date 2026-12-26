@@ -10,7 +10,7 @@ from exams.models import WordNativeScanSession, WordNativeTest, WordNativeVarian
 from exams.scope import activate, deactivate, unchanged
 
 from .models import Activity
-from .owner import is_owner
+from .owner import is_owner, owner
 
 PUBLIC = ("/accounts/", "/telegram/")
 # Eski Django sahifalarida egalik yo'q, ular faqat asosiy hisobga ochiq.
@@ -36,7 +36,11 @@ class AccountMiddleware:
     def __call__(self, request):
         if not settings.ACCOUNTS:
             # Telegram manzillari cheklovni o'zi yoqadi: u keyingi so'rovga o'tmasin.
+            # Kirish so'ralmaydi, lekin boshqa hisoblarning testlari bu yerda ham ko'rinmaydi.
+            main = owner()
             with unchanged():
+                if main:
+                    activate(main.pk)
                 return self.get_response(request)
         if not request.user.is_authenticated:
             from telegram_app.miniapp import link_user

@@ -155,6 +155,25 @@ class AccountTests(TestCase):
         self.assertEqual(list(WordNativeTest.objects.all()), [own])
         self.assertFalse(WordNativeMonitoring.objects.exists())
 
+    @override_settings(ACCOUNTS=False)
+    def test_local_mode_shows_only_owners_tests(self):
+        self.make_owner(self.b)
+        WordNativeTest.objects.create(title="Egasiniki", owner=self.b, original_file="b.docx")
+        local = {"HTTP_HOST": "localhost:8000"}
+        self.assertEqual([t["title"] for t in self.client.get("/api/word-native/tests/", **local).json()], ["Egasiniki"])
+        for path in (f"tests/{self.test.pk}/", f"variants/{self.variant.pk}/download/", f"tests/{self.test.pk}/backup/",
+                     f"check-sessions/{self.session.pk}/"):
+            self.assertEqual(self.client.get("/api/word-native/" + path, **local).status_code, 404, path)
+        self.assertTrue(self.client.get("/accounts/me/", **local).json()["owner"])
+        rows = {u["username"]: u for u in self.client.get("/accounts/users/", **local).json()["users"]}
+        self.assertEqual((rows["ali"]["tests"], rows["ali"]["variants"], rows["vali"]["you"]), (1, 1, True))
+        for outside in ({"HTTP_HOST": "192.168.1.5:8000"}, {**local, "HTTP_CF_CONNECTING_IP": "5.5.5.5"},
+                        {**local, "HTTP_ORIGIN": "https://begona.uz"}, {**local, "REMOTE_ADDR": "192.168.1.7"}):
+            self.assertEqual(self.client.get("/accounts/users/", **outside).status_code, 404)
+        url = f"/accounts/users/{self.a.pk}/delete/"
+        self.assertEqual(self.client.post(url, {"tests": 1}, **local, HTTP_ORIGIN="https://begona.uz").status_code, 404)
+        self.assertEqual(self.client.post(url, {"tests": 1}, **local).status_code, 200)
+
     def test_users_page_is_only_for_owner(self):
         self.assertEqual(self.client.get("/accounts/users/").status_code, 404)
         self.client.force_login(self.b)
@@ -306,6 +325,7 @@ class TelegramAccountTests(TestCase):
         test = WordNativeTest.objects.create(title="6/A", owner=self.user, original_file="x.docx", question_count=2)
         variant = WordNativeVariant.objects.create(native_test=test, variant_number=1, answer_key={"1": "A", "2": ""},
                                                    answer_rows=[{}, {}])
+        bot.return_value = {}
         send_test(test.pk, created=False)
         bot.assert_not_called()
         send_test(test.pk, created=True)

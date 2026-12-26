@@ -25,3 +25,4 @@ frontend/dist_web/
 *.log
 __pycache__/
 *.py[cod]
+!frontend/.env.web

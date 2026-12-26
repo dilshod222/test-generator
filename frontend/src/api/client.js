@@ -1,6 +1,8 @@
 import axios from "axios";
 
 function getApiBaseUrl() {
+  if (import.meta.env.DEV) return "/api"; // vite.config.js dagi proxy orqali
+
   const envUrl = import.meta.env.VITE_API_BASE_URL;
 
   if (envUrl) {
@@ -64,5 +66,8 @@ export function apiUrl(path) {
 
 export const updateProfile = (form) =>
   api.post("/profile/", new URLSearchParams(form), accounts).then(({ data }) => data);
+
+export const deleteUser = (user) =>
+  api.post(`/users/${user.id}/delete/`, new URLSearchParams({ tests: user.tests }), accounts);
 
 export const getUsers = () => api.get("/users/", accounts).then(({ data }) => data.users);

@@ -8,6 +8,7 @@ from django.db import close_old_connections, transaction
 
 from .models import AllowedUser
 from .service import bot_call
+from .storage import ensure, remember, signature
 
 logger = logging.getLogger(__name__)
 MAX_FILE = 49 * 1024 * 1024  # Telegram botlar uchun chegara: 50 MB
@@ -48,17 +49,20 @@ def send_test(test_id, created):
     name = re.sub(r'[\\/:*?"<>|\r\n]+', " ", test.title).strip()[:80] or "test"
 
     def send(method, payload, document=None):
+        delivered = None
         for chat in chats:
             try:
-                bot_call(method, {"chat_id": chat, **payload}, *([document] if document else []))
+                result = bot_call(method, {"chat_id": chat, **payload}, *([document] if document else []))
+                delivered = delivered or result
             except ValueError:
                 logger.warning("Test %s bitta chatga yuborilmadi (%s)", test_id, method)
+        return delivered
 
     def send_file(filename, content):
         if len(content) > MAX_FILE:
             send("sendMessage", {"text": f"{filename} Telegram uchun juda katta, uni ilovadan yuklab oling."})
         else:
-            send("sendDocument", {}, (filename, content))
+            return send("sendDocument", {}, (filename, content))
 
     # Savollar PDF'i bir daqiqagacha tayyorlanadi, xabar esa darhol boradi.
     if created:
@@ -89,10 +93,17 @@ def send_test(test_id, created):
             logger.exception("Test %s kaliti bo'lmadi", test_id)
             send("sendMessage", {"text": "Javob kaliti faylini tayyorlab bo‘lmadi, uni ilovadan yuklab oling."})
     try:
-        send_file(f"{name} - tiklash fayli.{EXTENSION}", build_backup(test))
+        ensure(test_id)
+        test = WordNativeTest.objects.get(pk=test_id)
+        sign, backup = signature(test), build_backup(test)
+        message = send_file(f"{name} - tiklash fayli.{EXTENSION}", backup)
         if created:
             send("sendMessage", {"text": "Tiklash faylini saqlab qo‘ying yoki boshqa odamga yuboring. U “Testni tiklash” "
                                          "tugmasi orqali shu testni xuddi shu variantlar va javoblar bilan ochadi."})
     except Exception:
         logger.exception("Test %s tiklash fayli bo'lmadi", test_id)
         send("sendMessage", {"text": "Tiklash faylini tayyorlab bo‘lmadi."})
+        return
+    # Telegram faylni qabul qildi: endi serverdagi katta nusxalar kerak emas.
+    if ready and message:
+        remember(test_id, sign, message.get("document", {}).get("file_id"), len(backup))
