@@ -182,9 +182,10 @@ def clear_cache(test_id=None, older_than=None):
                         freed += info.st_size
                 except OSError:
                     pass
-            if inside != "." and not os.listdir(base):
+            if inside != ".":
                 try:
-                    os.rmdir(base)
+                    if not os.listdir(base) and (limit is None or os.stat(base).st_mtime < limit):
+                        os.rmdir(base)
                 except OSError:
                     pass
     return freed

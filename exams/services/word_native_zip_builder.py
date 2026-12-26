@@ -969,11 +969,12 @@ def _convert_docx_paths_with_libreoffice(docx_paths, output_dir):
         "pdf",
         "--outdir",
         output_dir,
-        *docx_paths,
     ]
 
     try:
-        with one_at_a_time():
+        from exams.services.libreoffice_math import prepare
+        with one_at_a_time(), tempfile.TemporaryDirectory(prefix="libreoffice_") as prepared:
+            command += prepare(docx_paths, prepared)
             result = subprocess.run(
                 command,
                 stdout=subprocess.PIPE,
