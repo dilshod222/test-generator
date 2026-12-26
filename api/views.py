@@ -323,7 +323,6 @@ def word_native_test_detail_api(request, test_id):
         native_test.delete()
 
         return Response(
-            {"detail": "Test o'chirildi."},
             status=status.HTTP_204_NO_CONTENT,
         )
 
@@ -869,7 +868,6 @@ def word_native_variant_detail_api(request, variant_id):
         variant.delete()
 
         return Response(
-            {"detail": "Variant o'chirildi."},
             status=status.HTTP_204_NO_CONTENT,
         )
 
