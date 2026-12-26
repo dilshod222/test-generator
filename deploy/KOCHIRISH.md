@@ -28,6 +28,13 @@ Server: Ubuntu 24.04, Arm yoki Intel, 2 CPU, 4 GB+ RAM, 50 GB+ disk. Oracle pane
 `python deploy/kochirish.py qaytish ubuntu@IP`, keyin `internetga_chiqarish.bat`. Kompyuterdagi baza va fayllar
 o'chirilmagani uchun sayt ko'chishdan oldingi holatda ochiladi. Serverda keyin yaratilgan testlar `.testgen` bilan olinadi.
 
+## Serverdan serverga (sinov muddati tugashidan oldin)
+
+Yangi serverga ham shu tartibda o'rnatiladi. `deploy/.env` dagi `SECRET_KEY`, parol va bot sozlamalari eskisidan
+olinadi, `SAYT` esa yangi manzil bo'ladi. Keyin `nusxa ubuntu@ESKI ubuntu@YANGI` va `yakun ubuntu@ESKI ubuntu@YANGI`.
+Ma'lumot eski serverdan olinadi, kompyuterdagi eski nusxadan emas. Bot tugmasi yangi manzilga o'zi o'tadi, brauzerda
+saqlangan eski havola esa ishlamay qoladi. Eski server o'chirilishidan oldin zaxira kompyuterga olinadi.
+
 ## Botni faqat bitta joy boshqaradi
 
 Ko'chishda `tools/bot_serverda.txt` paydo bo'ladi, u turganda kompyuterdagi `internet_xizmati.py` yoqilmaydi.
