@@ -3,6 +3,7 @@ import hmac
 import json
 import time
 from io import BytesIO
+from zipfile import ZipFile
 from unittest.mock import patch
 from urllib.parse import urlencode
 
@@ -75,3 +76,27 @@ class MiniAppTests(TestCase):
             "test_id": record.pk, "variant": "1", "answers": json.dumps(key),
         }, **self.header)
         self.assertEqual(result.json()["correct"], 3)
+
+    @patch("exams.services.handwriting.temporary_name_crop", return_value="")
+    @patch("exams.services.word_native_omr.process_answer_sheet_image_bytes")
+    def test_archive_check(self, omr, crop):
+        omr.return_value = {"variant_number": 1, "id_number": 12,
+                            "detected_answers": {"1": "A", "2": "D"}}
+        record = MiniTest.objects.create(owner_id=123, title="Test",
+                                         mapping={"1": {"1": {"answer": "A"}, "2": {"answer": "B"}}})
+        stream = BytesIO()
+        with ZipFile(stream, "w") as archive:
+            archive.writestr("folder/sheet.jpg", b"image")
+            archive.writestr("notes.txt", b"ignore")
+        response = self.client.post("/telegram/check/", {
+            "test_id": record.pk,
+            "files": SimpleUploadedFile("answers.zip", stream.getvalue()),
+        }, **self.header)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["results"][0]["correct"], 1)
+        self.assertEqual(response.json()["results"][0]["variant"], "1")
+
+    def test_archive_rejects_other_owner(self):
+        record = MiniTest.objects.create(owner_id=456, title="Private", mapping={})
+        response = self.client.post("/telegram/check/", {"test_id": record.pk}, **self.header)
+        self.assertEqual(response.status_code, 400)

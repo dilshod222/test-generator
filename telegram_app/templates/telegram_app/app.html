@@ -107,23 +107,24 @@
     <div class="panel-head"><span class="panel-icon"><svg class="icon"><use href="#i-test"/></svg></span><div><h2>Yangi test</h2><p class="sub">Monitoring uchun variantlar yarating</p></div></div>
     <label for="monitoring">Monitoring nomi</label><input id="monitoring" maxlength="100" placeholder="5-monitoring" required>
     <label for="title">Sinf va guruh</label><input id="title" maxlength="160" placeholder="6-sinf 4-guruh">
-    <label for="source">Original Word</label><input id="source" type="file" accept=".docx">
+    <label for="source">Original Word yoki PDF</label><input id="source" type="file" accept=".docx,.pdf">
     <button id="preview" class="action secondary">Savollarni o‘qish</button>
     <div id="keyArea" hidden><p class="muted">Faylda javob bo‘lmasa, shu yerda kiriting.</p><div id="keys" class="answers"></div></div>
     <div class="row"><div><label for="variants">Variantlar soni</label><input id="variants" type="number" min="1" max="10" value="1"></div>
-    <div><label for="count">Savollar soni</label><input id="count" type="number" min="1" max="60" value="30"></div></div>
+    <div><label for="count">Savollar soni</label><input id="count" type="number" min="0" max="60" value="0"></div></div>
+    <p class="muted">0 bo‘lsa, fayldagi barcha savollar olinadi (eng ko‘pi 60). Kerak bo‘lsa, sonni qo‘lda kiriting.</p>
     <label for="format">Yuborish formati</label><select id="format"><option value="docx">Word</option><option value="pdf">PDF</option></select>
     <button id="generate" class="action">Random qilish va botga yuborish</button>
     <p class="muted notice">Fayllar doimiy saqlanmaydi. Savollar mosligi va javob kaliti saqlanadi.</p>
   </section>
   <section id="check" class="panel" hidden>
     <div class="panel-head"><span class="panel-icon"><svg class="icon"><use href="#i-scan"/></svg></span><div><h2>Javoblarni tekshirish</h2><p class="sub">Testni tanlang va javob varaqasini yuklang</p></div></div>
-    <button id="refresh" class="action secondary">Testlarni ko‘rsatish</button>
     <label for="testList">Test</label><select id="testList"></select>
-    <label for="variant">Variant raqami</label><input id="variant" type="number" min="1" placeholder="Rasmda bo‘lsa bo‘sh qoldiring">
-    <label for="scan">Javob varaqasi rasmi</label><input id="scan" type="file" accept="image/*">
-    <label for="manual">Yoki qo‘lda javoblar</label><input id="manual" placeholder="1-A, 2-B, 3-C">
+    <button id="refresh" class="action secondary">Testlarni yangilash</button>
+    <label for="scan">Javob varaqalari yoki ZIP / RAR</label><input id="scan" type="file" accept="image/*,.zip,.rar" multiple>
+    <p class="muted">Rasmlar yoki arxivni tanlang. Variant va javoblar varaqdan avtomatik aniqlanadi.</p>
     <button id="runCheck" class="action">Tekshirish</button>
+    <div id="scanResults"></div>
   </section>
   <section class="panel result"><h2>Natija</h2><div id="status" role="status" aria-live="polite">Tayyor.</div></section>
 </main></div>
@@ -135,7 +136,8 @@ const status=msg=>el("status").textContent=msg;
 function tab(check){el("create").hidden=check;el("check").hidden=!check;
   el("createTab").classList.toggle("active",!check);el("checkTab").classList.toggle("active",check);
   el("createTab").setAttribute("aria-pressed",String(!check));el("checkTab").setAttribute("aria-pressed",String(check));
-  el(check?"check":"create").scrollIntoView({behavior:"smooth",block:"start"});}
+  el(check?"check":"create").scrollIntoView({behavior:"smooth",block:"start"});
+  if(check && !el("testList").options.length)el("refresh").click();}
 el("createTab").onclick=el("openCreate").onclick=el("cardCreate").onclick=()=>tab(false);
 el("checkTab").onclick=el("openCheck").onclick=el("cardCheck").onclick=()=>tab(true);
 async function post(route,form){
@@ -147,17 +149,26 @@ async function run(button,fn){button.disabled=true;status("Bajarilmoqda…");
   try{await fn()}catch(e){status(e.message)}finally{button.disabled=false}}
 function sourceForm(){const f=new FormData();if(!el("source").files[0])throw Error("Fayl tanlang.");
   f.append("file",el("source").files[0]);return f;}
-el("source").onchange=()=>{el("keys").replaceChildren();el("keyArea").hidden=true;};
+let loadedSource=null;
+el("source").onchange=()=>{
+  loadedSource=null;el("keys").replaceChildren();el("keyArea").hidden=true;
+  el("count").value=0;
+  if(el("source").files[0])el("preview").click();
+};
 el("preview").onclick=()=>run(el("preview"),async()=>{
   const data=await post("preview",sourceForm());el("keys").replaceChildren();
   for(const q of data.questions){const label=document.createElement("label");label.textContent=q.number+"-savol";
     const select=document.createElement("select");select.dataset.number=q.number;
     for(const a of ["","A","B","C","D"]){const opt=document.createElement("option");opt.value=a;opt.textContent=a||"—";select.append(opt)}
     select.value=q.answer||"";label.append(select);el("keys").append(label);}
-  el("keyArea").hidden=false;el("count").value=Math.min(60,data.questions.length);
+  loadedSource=el("source").files[0];
+  el("keyArea").hidden=data.questions.every(q=>q.answer);
+  el("count").value=Math.min(60,data.questions.length);
   status(data.questions.length+" ta savol topildi.");
 });
 el("generate").onclick=()=>run(el("generate"),async()=>{
+  if(!loadedSource || loadedSource!==el("source").files[0])
+    throw Error("Avval faylni o‘qiting. Xato chiqsa, faylni tekshiring.");
   const f=sourceForm(),answers={};el("keys").querySelectorAll("select").forEach(s=>{if(s.value)answers[s.dataset.number]=s.value});
   if(!el("monitoring").value.trim())throw Error("Monitoring nomini kiriting.");
   for(const id of ["monitoring","title","variants","count","format"])f.append(id,el(id).value);
@@ -170,11 +181,30 @@ el("refresh").onclick=()=>run(el("refresh"),async()=>{
   status(r.tests.length+" ta test topildi.");
 });
 el("runCheck").onclick=()=>run(el("runCheck"),async()=>{
-  const f=new FormData();f.append("test_id",el("testList").value);f.append("variant",el("variant").value);
-  if(el("scan").files[0])f.append("image",el("scan").files[0]);
-  const answers={};for(const pair of el("manual").value.split(",")){const m=pair.trim().match(/^(\d+)\s*[-:. ]\s*([ABCD])$/i);if(m)answers[m[1]]=m[2].toUpperCase()}
-  f.append("answers",JSON.stringify(answers));const r=await post("check",f);
-  status(r.correct+"/"+r.total+" · "+(100*r.correct/r.total).toFixed(1)+"%\n"+r.details.map(d=>d.number+"-"+d.given+(d.ok?" ✓":" ✗")).join("  "));
+  const f=new FormData();
+  if(!el("testList").value || !el("scan").files.length)throw Error("Test va rasmlar yoki arxivni tanlang.");
+  f.append("test_id",el("testList").value);
+  for(const file of el("scan").files)f.append("files",file);
+  el("scanResults").replaceChildren();
+  const r=await post("check",f);
+  for(const row of r.results){
+    const panel=document.createElement("div");panel.className="notice";
+    const title=document.createElement("strong");
+    title.textContent=row.error ? row.file : "Variant "+row.variant+" · ID "+(row.id??"—");
+    panel.append(title);
+    const summary=document.createElement("p");
+    summary.textContent=row.error || row.correct+"/"+row.total+" · "+(100*row.correct/row.total).toFixed(1)+"%";
+    summary.style.color=row.error?"#b42318":"#17633a";panel.append(summary);
+    if(row.details){
+      const details=document.createElement("p");
+      details.textContent=row.details.map(d=>d.number+"-"+d.given+(d.ok?" ✓":" ✗")).join("  ");
+      panel.append(details);
+    }
+    if(row.name_preview){const img=document.createElement("img");img.src=row.name_preview;
+      img.alt="F.I.Sh. yozilgan qism";img.style.maxWidth="100%";panel.append(img);}
+    el("scanResults").append(panel);
+  }
+  status(r.results.length+" ta varaq tekshirildi.");
 });
 </script>
 </body></html>

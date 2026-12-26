@@ -10,6 +10,7 @@ from pathlib import Path
 from django.db import close_old_connections
 
 from .models import ChatState, MiniTest
+from .workflow import available_tests, get_mapping, build_variants
 from .service import bot_call
 
 
@@ -65,11 +66,7 @@ def background(chat, function, *args):
 
 
 def generate(chat, data, count, fmt):
-    from exams.web_views.word_native import (
-        parse_native_questions_from_docx, build_variant_docx, build_answer_keys_excel,
-    )
-    from exams.api_views.word_native_generation import build_test_bank_question_sets
-    from exams.services.word_native_zip_builder import convert_docx_items_to_pdf_bytes
+    from exams.web_views.word_native import parse_native_questions_from_docx
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / ("source" + data["suffix"])
         path.write_bytes(download(data["file_id"]))
@@ -84,25 +81,14 @@ def generate(chat, data, count, fmt):
             send(chat, "Javoblarni 1-A, 2-B shaklida yuboring.")
             return
         q["correct_original_label"] = answer
-    groups = build_test_bank_question_sets(questions, count, len(questions))
-    files, mapping, rows = [], {}, []
-    for n, group in enumerate(groups, 1):
-        doc, answer_rows = build_variant_docx(data["title"], n, group, True, True, True)
-        files.append({"key": f"variant_{n}", "docx_bytes": doc.getvalue()})
-        mapping[str(n)] = {str(r["question_number"]): {
-            "source": str(r["source_number"]), "answer": r["correct_answer"],
-            "options": [o["original_label"] for o in r["options"]],
-        } for r in answer_rows}
-        rows.extend(answer_rows)
-    pdfs = convert_docx_items_to_pdf_bytes(files)[0] if fmt == "pdf" else {}
-    if fmt == "pdf" and any(f["key"] not in pdfs for f in files):
-        raise ValueError("PDF tayyorlanmadi.")
+    size = int(data.get("size", 0)) or len(questions)
+    if not 1 <= size <= len(questions):
+        raise ValueError("Savollar soni fayldagidan oshmasin.")
+    files, mapping, keys = build_variants(data["title"], questions, count, size, fmt)
     record = MiniTest.objects.create(owner_id=chat, title=data["title"], mapping=mapping)
     for f in files:
-        bot_call("sendDocument", {"chat_id": chat},
-                 (f"{f['key']}.{fmt}", pdfs[f["key"]] if fmt == "pdf" else f["docx_bytes"]))
-    bot_call("sendDocument", {"chat_id": chat},
-             ("javob_kalitlari.xlsx", build_answer_keys_excel(data["title"], rows).getvalue()))
+        bot_call("sendDocument", {"chat_id": chat}, f)
+    bot_call("sendDocument", {"chat_id": chat}, ("javob_kalitlari.xlsx", keys))
     state(chat)
     send(chat, f"Test #{record.pk} yaratildi.")
     menu(chat)
@@ -110,20 +96,28 @@ def generate(chat, data, count, fmt):
 
 def check(chat, data, file_id):
     from exams.services.word_native_omr import process_answer_sheet_image_bytes
-    record = MiniTest.objects.get(pk=data["test_id"], owner_id=chat)
-    result = process_answer_sheet_image_bytes(download(file_id), len(next(iter(record.mapping.values()))))
-    if result.get("quality_warning"):
-        send(chat, result["quality_warning"])
-        return
-    variant = str(result.get("variant_number"))
-    if variant not in record.mapping:
-        send(chat, "Variant topilmadi. Rasmni to‘liq va tiniq yuboring.")
-        return
-    given = result.get("detected_answers", {})
-    key = record.mapping[variant]
-    correct = [n for n, row in key.items() if given.get(n) == row["answer"]]
-    wrong = [n for n in key if n not in correct]
-    send(chat, f"Variant {variant}: {len(correct)}/{len(key)}\nTo‘g‘ri: {', '.join(correct) or '—'}\nXato: {', '.join(wrong) or '—'}")
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from .views import mini_scan_files
+    mapping = get_mapping(chat, data["test_id"])
+    if not mapping:
+        raise ValueError("Javob kaliti topilmadi.")
+    upload = SimpleUploadedFile(data.get("scan_name", "scan.jpg"), download(file_id))
+    for name, content in mini_scan_files([upload]):
+        try:
+            result = process_answer_sheet_image_bytes(content, len(next(iter(mapping.values()))))
+            for sheet in result.get("sheets") or [result]:
+                warning = sheet.get("quality_warning") or result.get("quality_warning")
+                variant = str(sheet.get("variant_number") or sheet.get("id_number") or "")
+                if warning or variant not in mapping:
+                    send(chat, f"{name}: " + (warning or "Variant topilmadi. Rasmni to‘liq yuboring."))
+                    continue
+                given = sheet.get("detected_answers") or {}
+                key = mapping[variant]
+                correct = [n for n, row in key.items() if given.get(n) == row["answer"]]
+                wrong = [n for n in key if n not in correct]
+                send(chat, f"{name} · Variant {variant}: {len(correct)}/{len(key)} ({100*len(correct)/len(key):.1f}%)\nTo‘g‘ri: {', '.join(correct) or '—'}\nXato: {', '.join(wrong) or '—'}")
+        except Exception:
+            send(chat, f"{name}: rasmni o‘qib bo‘lmadi.")
     state(chat)
     menu(chat)
 
@@ -149,17 +143,21 @@ def handle(update):
         action = callback.get("data", "")
         if action == "create":
             state(chat, step="file")
-            send(chat, "Word (.docx) faylni shu chatga yuboring.")
+            send(chat, "Word (.docx) yoki matnli PDF faylni shu chatga yuboring.")
         elif action == "check":
-            tests = list(MiniTest.objects.filter(owner_id=chat).order_by("-created_at")[:10])
+            tests = available_tests(chat)[:10]
             if not tests:
                 send(chat, "Avval test yarating.")
             else:
-                send(chat, "Testni tanlang.", [(t.title[:45], f"test:{t.pk}") for t in tests])
+                send(chat, "Testni tanlang.", [((t["monitoring"] + " " + t["title"]).strip()[:45], f'test:{t["id"]}') for t in tests])
         elif action.startswith("test:") and action[5:].isdigit():
             if MiniTest.objects.filter(pk=int(action[5:]), owner_id=chat).exists():
                 state(chat, step="scan", test_id=int(action[5:]))
                 send(chat, "Javob varaqasi rasmini yuboring.")
+        elif action.startswith("test:site:") and action[10:].isdigit():
+            get_mapping(chat, action[5:])
+            state(chat, step="scan", test_id=action[5:])
+            send(chat, "Rasmlar yoki ZIP / RAR arxivni yuboring.")
         elif action.startswith("count:") and data.get("step") == "count":
             count = int(action.split(":")[1])
             if 1 <= count <= 10:
@@ -177,10 +175,10 @@ def handle(update):
     elif data.get("step") == "file" and message.get("document"):
         doc = message["document"]
         name = Path(doc.get("file_name", "test.docx")).name
-        if Path(name).suffix.lower() != ".docx" or doc.get("file_size", 0) > 12 * 1024 * 1024:
-            send(chat, "12 MB gacha DOCX fayl yuboring.")
+        if Path(name).suffix.lower() not in (".docx", ".pdf") or doc.get("file_size", 0) > 12 * 1024 * 1024:
+            send(chat, "12 MB gacha DOCX yoki PDF fayl yuboring.")
             return
-        state(chat, step="count", file_id=doc["file_id"], suffix=".docx", title=Path(name).stem[:160])
+        state(chat, step="count", file_id=doc["file_id"], suffix=Path(name).suffix.lower(), title=Path(name).stem[:160])
         send(chat, "Nechta variant kerak?", [(str(n), f"count:{n}") for n in (1, 3, 5, 10)])
     elif data.get("step") == "answers" and text:
         answers = dict(re.findall(r"(\d+)\s*[-:]\s*([ABCDabcd])", text))
@@ -191,4 +189,5 @@ def handle(update):
     elif data.get("step") == "scan":
         file_id = (message.get("photo") or [{}])[-1].get("file_id") or message.get("document", {}).get("file_id")
         if file_id:
-            background(chat, check, data, file_id)
+            name = message.get("document", {}).get("file_name") or "scan.jpg"
+            background(chat, check, {**data, "scan_name": name}, file_id)
