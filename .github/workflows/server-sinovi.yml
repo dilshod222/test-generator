@@ -40,7 +40,7 @@ jobs:
         if: always()
         run: |
           cd deploy
-          printf 'SAYT=localhost\nSITE_USERNAME=ustoz\nSITE_PASSWORD=sinov-uchun-parol\nSECRET_KEY=%s\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_WEBHOOK_SECRET=\n' "$(openssl rand -hex 30)" > .env
+          printf 'SAYT=localhost\nSITE_USERNAME=ustoz\nSITE_PASSWORD=\nSECRET_KEY=%s\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_WEBHOOK_SECRET=\nADMIN_API_KEY=%s\n' "$(openssl rand -hex 30)" "${KALIT:=$(openssl rand -hex 24)}" > .env
           {
             set -x
             docker tag sayt test-generator
@@ -50,16 +50,30 @@ jobs:
             curl -sk -o /dev/null -w 'api loginsiz %{http_code}\n' https://localhost/api/word-native/tests/
             sudo ./zaxira.sh; sudo ./zaxira.sh; sudo find zaxira -maxdepth 2
             sudo sh -c 'gunzip -c zaxira/20*/db.sqlite3.gz' > /tmp/b.sqlite3; sqlite3 /tmp/b.sqlite3 'select count(*) from auth_user'
-            : "--- ko'chirish sinovi: 'kompyuter' va server shu mashinaning o'zi"
-            cd ..; mkdir -p kompyuter tools; docker run --rm -v "$PWD/kompyuter:/data" -e SINOV_PAPKA=/data sayt python deploy/pdf_sinovi.py /tmp/n | tail -1 | cut -c1-80
-            sudo cp kompyuter/data/db.sqlite3 .; sudo cp -r kompyuter/media .; sudo chown -R "$USER" db.sqlite3 media tools
+            : "--- boshlash: 'kompyuter'dan faqat hisoblar va bitta monitoring o'tadi"
+            cd ..; mkdir -p kompyuter tools
+            docker run --rm -v "$PWD/kompyuter:/data" -e SINOV_PAPKA=/data sayt python deploy/pdf_sinovi.py /tmp/n | tail -1 | cut -c1-80
+            docker run --rm -v "$PWD/kompyuter:/data" -v "$PWD/deploy/sinov_baza.py:/s.py" sayt sh -c "python manage.py shell -c 'exec(open(\"/s.py\").read())' && python manage.py start_data export /data/start.zip --monitoring 1"
+            sudo chown -R "$USER" kompyuter; ls -l kompyuter/start.zip
             sudo ln -s "$PWD" /opt/test-generator; ssh-keygen -qt ed25519 -N '' -f ~/.ssh/test_generator; cat ~/.ssh/test_generator.pub >> ~/.ssh/authorized_keys
             chmod 600 ~/.ssh/authorized_keys; chmod 755 ~; sudo systemctl start ssh; ssh-keyscan localhost >> ~/.ssh/known_hosts 2>/dev/null
-            python3 deploy/kochirish.py nusxa "$USER@localhost"
-            python3 deploy/kochirish.py yakun "$USER@localhost"; ls tools; cd deploy
-            sudo sqlite3 data/data/db.sqlite3 'select count(*) from exams_wordnativevariant'; sudo find data/media -type f | wc -l
+            python3 deploy/kochirish.py boshlash "$USER@localhost" kompyuter/start.zip
+            python3 deploy/kochirish.py boshlash "$USER@localhost" kompyuter/start.zip 2>&1 | grep -o "Server bo.sh emas.*"; ls deploy/data; cd deploy
+            for t in auth_user exams_wordnativemonitoring exams_wordnativetest exams_wordnativevariant exams_wordnativescanresult; do echo "$t $(sudo sqlite3 data/data/db.sqlite3 "select count(*) from $t")"; done
+            code() { curl -sk -o /tmp/j -w "$1 %{http_code}\n" "${@:2}"; }
+            login() { rm -f /tmp/c; curl -sk -c /tmp/c -o /dev/null https://localhost/accounts/login/; code "kirish $1" -b /tmp/c -c /tmp/c -e https://localhost/ -d "username=$1&password=$2&csrfmiddlewaretoken=$(awk '/csrftoken/{print $7}' /tmp/c)" https://localhost/accounts/login/; }
+            set +x; login egasi Egasi-2026; code 'egasi testlari' -b /tmp/c https://localhost/api/word-native/tests/; python3 -c "import json;print([(t['title']) for t in json.load(open('/tmp/j'))])"
+            login ali Ali-parol-2026; code 'ali testlari' -b /tmp/c https://localhost/api/word-native/tests/; cat /tmp/j; echo
+            code 'kalitsiz royxat' https://localhost/accounts/api/users/; code 'kalit bilan royxat' -H "Authorization: Bearer $KALIT" https://localhost/accounts/api/users/; cut -c1-300 /tmp/j; echo; set -x
+            (cd ..; python3 deploy/kochirish.py bot "$USER@localhost"; ls tools; python3 deploy/kochirish.py qaytish "$USER@localhost"; ls tools)
+            curl -sk -o /dev/null -w "bot qaytgach sayt %{http_code}\n" https://localhost/accounts/login/
             sudo ./zaxira.sh; sudo find zaxira -maxdepth 2
-            (cd ..; python3 deploy/kochirish.py qaytish "$USER@localhost"; ls tools); sudo docker compose up -d --wait 2>&1 | tail -2
+            : "--- muzlab qolgan sayt o'zi tiklanadimi (cron o'rniga qo'lda, sertifikat mahalliy)"
+            sudo rm /etc/cron.d/test-generator-kuzatuvchi; kuz() { sudo KUZATUV_CURL=-k ./kuzatuvchi.sh 2>&1 | grep -v Container; sudo cat data/kuzatuvchi.txt; }
+            kuz; docker top test-generator-sayt-1 -eo pid,comm | awk '/gunicorn|python/{print $1}' | xargs sudo kill -STOP
+            kuz; kuz; sleep 15; kuz
+            curl -sk -m 10 -o /dev/null -w 'muzlagandan keyin %{http_code}\n' https://localhost/accounts/login/
+            sudo docker compose stop -t 5 sayt 2>/dev/null; kuz; echo "ataylab toxtatilgan: $(sudo docker compose ps -a --format '{{.State}}' sayt)"; sudo docker compose up -d --wait 2>/dev/null
             : "--- serverdan serverga: ikkinchi 'server' boshqa papka va portda"
             cd ..; git worktree add -q --detach /tmp/yangi; sudo mv /tmp/yangi /opt/yangi; mkdir -p /opt/yangi/deploy/data/{data,media}
             { cat deploy/.env; echo; echo COMPOSE_PROJECT_NAME=yangi; } > /opt/yangi/deploy/.env

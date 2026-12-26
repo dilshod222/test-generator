@@ -1,10 +1,13 @@
-"""Ma'lumotni kompyuterdan doimiy serverga ko'chiradi. Kompyuterdagi hech narsa o'chirilmaydi.
+"""Serverni boshlash va bir serverdan boshqasiga ko'chirish. Kompyuterdagi hech narsa o'chirilmaydi.
 
-    python deploy/kochirish.py nusxa   ubuntu@SERVER    # fayllarni oldindan yuboradi, sayt ishlab turadi
-    python deploy/kochirish.py yakun   ubuntu@SERVER    # saytni qisqa to'xtatib, bazani va qolgan fayllarni o'tkazadi
-    python deploy/kochirish.py qaytish ubuntu@SERVER    # serverdagi botni to'xtatib, kompyuterga qaytaradi
+Kompyuterdan faqat hisoblar va bitta monitoring o'tadi (egasining qarori, 26.12.2026):
 
-Bir serverdan boshqasiga (masalan, vaqtinchalik serverdan doimiysiga). Eski serverda ham hech narsa o'chirilmaydi:
+    python manage.py start_data export tools/start.zip --monitoring RAQAM
+    python deploy/kochirish.py boshlash ubuntu@SERVER tools/start.zip   # bo'sh serverga yuklaydi, bot tegilmaydi
+    python deploy/kochirish.py bot      ubuntu@SERVER                   # botni serverga o'tkazadi
+    python deploy/kochirish.py qaytish  ubuntu@SERVER                   # botni kompyuterga qaytaradi
+
+Bir serverdan boshqasiga (masalan, vaqtinchalik serverdan doimiysiga) hammasi o'tadi, eskisida ham saqlanadi:
 
     python deploy/kochirish.py nusxa   ubuntu@ESKI ubuntu@YANGI
     python deploy/kochirish.py yakun   ubuntu@ESKI ubuntu@YANGI
@@ -12,19 +15,15 @@ Bir serverdan boshqasiga (masalan, vaqtinchalik serverdan doimiysiga). Eski serv
 
 Papka boshqacha bo'lsa: ubuntu@SERVER:/yo'l/deploy
 """
-import gzip
 import os
-import shutil
-import sqlite3
+import socket
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MEDIA = ROOT / "media"
 GUARD = ROOT / "tools" / "bot_serverda.txt"
 KEY = Path(os.getenv("SSH_KEY", Path.home() / ".ssh" / "test_generator"))
 REMOTE = "/opt/test-generator/deploy"
@@ -48,59 +47,9 @@ def compose(server, command):
     ssh(server, f"cd {folder_of(server)} && sudo docker compose {command}")
 
 
-def files():
-    """Fayllar ro'yxati. PDF va ZIP keshi yuborilmaydi: server uni o'zi qayta tayyorlaydi."""
-    return {p.relative_to(MEDIA).as_posix(): p.stat().st_size for p in MEDIA.rglob("*")
-            if p.is_file() and "cache" not in p.relative_to(MEDIA).parts[:2]}
-
-
 def remote_files(server):
     out = ssh(server, f"sudo find {folder_of(server)}/data/media -type f -printf '%s %P\\n'", capture_output=True).stdout
     return {name: int(size) for size, name in (line.split(" ", 1) for line in out.decode().splitlines())}
-
-
-def send_files(server):
-    here, there = files(), remote_files(server)
-    todo = [name for name, size in here.items() if there.get(name) != size]
-    print(f"Fayllar: {len(here)} ta, yuboriladi: {len(todo)} ta, {sum(here[n] for n in todo) >> 20} MB", flush=True)
-    if todo:
-        process = subprocess.Popen(ssh_command(server, f"sudo tar -C {folder_of(server)}/data/media -xf -"),
-                                   stdin=subprocess.PIPE)
-        with tarfile.open(fileobj=process.stdin, mode="w|") as tar:
-            for name in todo:
-                tar.add(MEDIA / name, arcname=name)
-        process.stdin.close()
-        if process.wait():
-            sys.exit("Fayllar to'liq o'tmadi, buyruqni qayta bering: qolganidan davom etadi.")
-    there = remote_files(server)
-    missing = [name for name, size in here.items() if there.get(name) != size]
-    if missing:
-        sys.exit(f"{len(missing)} ta fayl o'tmadi: {missing[:3]}")
-
-
-def counts(connection):
-    tables = [r[0] for r in connection.execute("select name from sqlite_master where type='table' order by name")]
-    return "\n".join(f"{t} {connection.execute('select count(*) from ' + t).fetchone()[0]}" for t in tables)
-
-
-def send_database(server):
-    with tempfile.TemporaryDirectory() as folder:
-        copy, packed = Path(folder) / "db.sqlite3", Path(folder) / "db.sqlite3.gz"
-        source, target = sqlite3.connect(ROOT / "db.sqlite3"), sqlite3.connect(copy)
-        source.backup(target)
-        source.close()
-        target.execute("pragma journal_mode=delete")
-        assert target.execute("pragma quick_check").fetchone()[0] == "ok"
-        expected = counts(target)
-        target.close()
-        with open(copy, "rb") as plain, gzip.open(packed, "wb", 5) as out:
-            shutil.copyfileobj(plain, out, 1 << 20)
-        print(f"Baza: {packed.stat().st_size >> 20} MB yuborilyapti", flush=True)
-        with open(packed, "rb") as data:
-            ssh(server, f"sudo sh -c 'umask 077; gunzip -c > {folder_of(server)}/data/data/yangi.sqlite3'", stdin=data)
-    if remote_counts(server, "yangi.sqlite3") != expected:
-        sys.exit("Serverdagi baza kompyuterdagidan farq qilyapti, ko'chirish to'xtatildi.")
-    print("Baza butun, qatorlar soni bir xil", flush=True)
 
 
 def remote_counts(server, name):
@@ -192,36 +141,55 @@ def between_servers(step, old, new):
         start(old)
 
 
-def main():
-    if len(sys.argv) not in (3, 4) or sys.argv[1] not in ("nusxa", "yakun", "qaytish"):
-        sys.exit(__doc__)
-    step, server, *new = sys.argv[1:]
-    started = time.time()
-    if new:
-        between_servers(step, server, new[0])
-    elif step == "nusxa":
-        send_files(server)
-    elif step == "yakun":
-        import socket
-        with socket.socket() as probe:
-            if probe.connect_ex(("127.0.0.1", PORT)) == 0:
-                sys.exit("Avval kompyuterdagi sayt oynasini yoping: baza ko'chayotganda o'zgarmasligi kerak.")
-        GUARD.write_text(f"{server} {time.strftime('%Y-%m-%d %H:%M')}\n", encoding="utf-8")
-        try:
-            send_files(server)
-            stop(server)
-            send_database(server)
-            activate(server)
-        except BaseException:
-            stop(server, must=False)
-            GUARD.unlink(missing_ok=True)
-            print("KO'CHMADI. Kompyuterdagi saytni internetga_chiqarish.bat bilan qayta yoqsangiz, avvalgidek ishlaydi.")
-            raise
-    else:
-        stop(server)
+def load_start(server, file):
+    """Bo'sh serverga boshlang'ich faylni yuklaydi. Server bo'sh bo'lmasa, start_data o'zi rad etadi."""
+    target = f"{folder_of(server)}/data/start.zip"
+    try:
+        with open(file, "rb") as data:
+            ssh(server, f"sudo sh -c 'umask 077; cat > {target}'", stdin=data)
+        compose(server, "exec -T sayt python manage.py start_data import /data/start.zip")
+    finally:
+        ssh(server, f"sudo rm -f {target}")  # ichida parol hashlari bor
+
+
+def take_bot(server):
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", PORT)) == 0:
+            sys.exit("Avval kompyuterdagi sayt oynasini yoping: botni ikki joy boshqarmasin.")
+    GUARD.write_text(f"{server} {time.strftime('%Y-%m-%d %H:%M')}\n", encoding="utf-8")
+    try:
+        start(server)
+        time.sleep(20)
+        compose(server, "logs --tail 5 bot")
+    except BaseException:
+        stop_bot(server)
         GUARD.unlink(missing_ok=True)
-        print("Serverdagi bot to'xtadi. Endi internetga_chiqarish.bat ni oching. "
-              "Serverda ko'chgandan keyin yaratilgan testlar serverda qoladi, ularni .testgen fayli bilan olib o'tiladi.")
+        print("BOT O'TMADI. internetga_chiqarish.bat ni ochsangiz, avvalgidek ishlaydi.")
+        raise
+
+
+def stop_bot(server):
+    try:
+        compose(server, "--profile bot stop bot")
+    except subprocess.CalledProcessError:
+        print(f"DIQQAT: {server} dagi bot to'xtatilmadi, uni qo'lda to'xtating.", flush=True)
+
+
+def main():
+    step, *rest = sys.argv[1:] or [""]
+    started = time.time()
+    if step == "boshlash" and len(rest) == 2:
+        load_start(*rest)
+    elif step == "bot" and len(rest) == 1:
+        take_bot(*rest)
+    elif step == "qaytish" and len(rest) == 1:
+        compose(rest[0], "--profile bot stop bot")
+        GUARD.unlink(missing_ok=True)
+        print("Serverdagi bot to'xtadi. Endi internetga_chiqarish.bat ni oching. Serverdagi sayt va testlar joyida qoladi.")
+    elif step in ("nusxa", "yakun", "qaytish") and len(rest) == 2:
+        between_servers(step, *rest)
+    else:
+        sys.exit(__doc__)
     print(f"Tayyor, {round(time.time() - started)} soniya")
 
 

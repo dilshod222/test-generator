@@ -16,13 +16,13 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         username, password = os.getenv("SITE_USERNAME", ""), os.getenv("SITE_PASSWORD", "")
-        if not username or not password:
-            raise CommandError("SITE_USERNAME va SITE_PASSWORD kerak.")
+        if not username:
+            raise CommandError("SITE_USERNAME kerak.")
         user = owner()
         if not user:
             if get_user_model().objects.filter(username__iexact=username).exists():
                 raise CommandError(f"“{username}” logini boshqa odamga tegishli.")
-            user = get_user_model().objects.create_user(username, password=password)
+            user = get_user_model().objects.create_user(username, password=password or None)  # parolsiz: start_data keyin o'rnatadi
             user.groups.add(Group.objects.get_or_create(name=GROUP)[0])
         tests = WordNativeTest.objects.filter(owner=None).update(owner=user)
         WordNativeMonitoring.objects.filter(owner=None).update(owner=user)

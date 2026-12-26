@@ -8,11 +8,12 @@ from django.forms import ValidationError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.csrf import csrf_exempt, csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from . import remote
 from .forms import RegisterForm, check_password_strength, check_username
-from .owner import acting_owner, is_owner
+from .owner import acting_owner, is_owner, owner
 
 HOME = "/dashboard"
 LOGIN_ATTEMPTS, LOGIN_WINDOW = 10, 15 * 60
@@ -149,6 +150,10 @@ def users(request):
     main = acting_owner(request)
     if not main:
         return JsonResponse({"detail": "Topilmadi."}, status=404)
+    return JsonResponse({"users": user_rows(main)})
+
+
+def user_rows(main):
     from exams.models import WordNativeScanResult, WordNativeTest, WordNativeVariant
     from exams.scope import owned_by_everyone
     from telegram_app.models import AllowedUser
@@ -166,11 +171,11 @@ def users(request):
         variants=Coalesce(Subquery(variants), 0),
         last_test=Subquery(last_test), telegram=Coalesce(Subquery(linked), 0)
     ).select_related("activity").order_by("-date_joined")
-    return JsonResponse({"users": [{
+    return [{
         "id": u.pk, "name": u.first_name or u.username, "username": u.username, "joined": u.date_joined,
         "last_seen": u.activity.last_seen if hasattr(u, "activity") else None,
-        "tests": u.tests, "scans": u.scans, "variants": u.variants, "last_test": u.last_test, "telegram": bool(u.telegram), "you": u.pk == main.pk,
-    } for u in rows]})
+        "tests": u.tests, "scans": u.scans, "variants": u.variants, "last_test": u.last_test, "telegram": bool(u.telegram), "you": bool(main and u.pk == main.pk),
+    } for u in rows]
 
 
 @csrf_protect
@@ -180,6 +185,10 @@ def delete_user(request, user_id):
     main = acting_owner(request)
     if not main:
         return JsonResponse({"detail": "Topilmadi."}, status=404)
+    return remove_user(user_id, request.POST.get("tests"), main)
+
+
+def remove_user(user_id, expected_tests, main):
     from exams.models import WordNativeMonitoring, WordNativeTest
     from exams.scope import owned_by_everyone
     from telegram_app.models import AllowedUser, ChatState, MiniTest
@@ -187,10 +196,10 @@ def delete_user(request, user_id):
         user = get_user_model().objects.select_for_update().filter(pk=user_id).first()
         if not user:
             return JsonResponse({"detail": "Bu hisob allaqachon o‘chirilgan."}, status=404)
-        if user.pk == main.pk or is_owner(user):
+        if (main and user.pk == main.pk) or is_owner(user):
             return JsonResponse({"detail": "Sayt egasining hisobini o‘chirib bo‘lmaydi."}, status=400)
         # Tasdiqlashdan keyin yangi test qo'shilgan bo'lsa, u bilmasdan o'chib ketmasin.
-        if request.POST.get("tests") != str(WordNativeTest.objects.filter(owner=user).count()):
+        if expected_tests != str(WordNativeTest.objects.filter(owner=user).count()):
             return JsonResponse({"detail": "Testlar soni o‘zgargan. Ro‘yxatni yangilab, qayta urining."}, status=409)
         chats = list(AllowedUser.objects.filter(account=user).values_list("user_id", flat=True))
         for model in (MiniTest, ChatState):
@@ -199,3 +208,39 @@ def delete_user(request, user_id):
         WordNativeMonitoring.objects.filter(owner=user).delete()
         user.delete()
     return JsonResponse({"ok": True})
+
+
+# Serverda: egasining kompyuteridagi admin panel uchun. Kirish sessiyasi o'rniga maxfiy kalit tekshiriladi.
+@never_cache
+@csrf_exempt
+def remote_api_users(request, user_id=None):
+    if not remote.key_is_valid(request):
+        return JsonResponse({"detail": "Topilmadi."}, status=404)
+    if user_id is None:
+        return JsonResponse({"users": user_rows(owner())})
+    if request.method != "POST":
+        return JsonResponse({"detail": "POST kerak."}, status=405)
+    return remove_user(user_id, request.POST.get("tests"), owner())
+
+
+# Kompyuterda: server ro'yxati alohida so'raladi, server o'chiq bo'lsa ham localhost ishlayveradi.
+@never_cache
+@csrf_protect
+@require_http_methods(["GET", "POST"])
+def server_users(request, user_id=None):
+    if not acting_owner(request):
+        return JsonResponse({"detail": "Topilmadi."}, status=404)
+    if not remote.connection():
+        return JsonResponse({"connected": False, "users": []})
+    try:
+        if request.method == "GET":
+            status, answer = remote.call("/accounts/api/users/")
+            if status == 200 and isinstance(answer.get("users"), list):
+                return JsonResponse({"connected": True, "users": answer["users"]})
+        elif user_id is not None:
+            status, answer = remote.call(f"/accounts/api/users/{user_id}/delete/", {"tests": request.POST.get("tests", "")})
+            if status in (200, 400, 404, 409) and answer:
+                return JsonResponse(answer, status=status)
+    except OSError:
+        return JsonResponse({"detail": "Serverga ulanib bo‘lmadi. Internetni tekshirib, keyinroq qayta urining."}, status=502)
+    return JsonResponse({"detail": "Server so‘rovni qabul qilmadi."}, status=502)
