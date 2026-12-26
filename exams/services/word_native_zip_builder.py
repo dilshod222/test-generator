@@ -1218,7 +1218,10 @@ def prepare_print_question_parts(question_pdf_keys, pdf_map, pdf_items):
     parts = {}
     overflow = {}
     for number, key, has_sheet in question_pdf_keys:
-        data = pdf_map[key]
+        data = pdf_map.get(key)
+        if data is None:  # asl holida sig'masligi boshqa variantlardan ma'lum
+            overflow[key] = number
+            continue
         reader = PdfReader(BytesIO(data))
         if has_sheet:
             if len(reader.pages) < 2:
@@ -1260,8 +1263,11 @@ def prepare_print_question_parts(question_pdf_keys, pdf_map, pdf_items):
             if len(PdfReader(BytesIO(data)).pages) <= 2:
                 parts[number] = data
                 del overflow[key]
-            elif len(PdfReader(BytesIO(data)).pages) < len(PdfReader(BytesIO(parts[number])).pages):
+            elif number not in parts or len(PdfReader(BytesIO(data)).pages) < len(PdfReader(BytesIO(parts[number])).pages):
                 parts[number] = data
+    failed = [str(number) for number, _, _ in question_pdf_keys if number not in parts]
+    if failed:
+        raise ValueError(f"{', '.join(failed)}-variant savollari PDFga aylantirilmadi. Birozdan keyin qayta urinib ko‘ring.")
     if overflow:
         raise QuestionsTooLong(list(overflow.values()), parts)
     return [(number, parts[number]) for number, _, _ in question_pdf_keys]
@@ -1400,9 +1406,18 @@ def _question_parts(native_test, variant_files, *, allow_long=False):
         part_paths[key] = part_path
 
     if pending:
-        pdf_map, diagnostics = convert_docx_items_to_pdf_bytes(pending)
+        probe = pending[:2] if len(pending) > 4 else pending
+        pdf_map, diagnostics = convert_docx_items_to_pdf_bytes(probe)
+        # Ikkitasi ham ikki betga sig'masa, qolganlari ham sig'maydi: ular darrov ixchamlangan holda tayyorlanadi.
+        too_long = len(probe) < len(pending) and all(
+            valid_pdf(pdf_map.get(item["key"])) and len(PdfReader(BytesIO(pdf_map[item["key"]])).pages) > 2 for item in probe)
+        if len(probe) < len(pending) and not too_long:
+            rest, more = convert_docx_items_to_pdf_bytes(pending[2:])
+            pdf_map.update(rest)
+            diagnostics = "; ".join(filter(None, (diagnostics, more)))
         keys = [(int(item["key"].split("_")[-1]), item["key"], False) for item in pending]
-        missing = [str(number) for number, key, _ in keys if not valid_pdf(pdf_map.get(key))]
+        missing = [str(number) for number, key, _ in keys
+                   if not valid_pdf(pdf_map.get(key)) and not (too_long and key not in pdf_map)]
         if missing:
             raise ValueError(
                 f"{', '.join(missing)}-variant savollari PDFga aylantirilmadi. "

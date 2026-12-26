@@ -5,6 +5,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from django.test import TestCase
+from django.core.files.base import ContentFile
 from docx import Document
 from docx.shared import Cm
 from docx.enum.section import WD_SECTION
@@ -281,6 +282,33 @@ class CombinedPdfTests(TestCase):
                 keys, {k: pages(3) for _, k, _ in keys}, [{"key": k, "docx_bytes": b""} for _, k, _ in keys])
         self.assertEqual(calls, [2, 2, 4])
         self.assertEqual([len(PdfReader(BytesIO(data)).pages) for _, data in parts], [2] * 6)
+
+    def test_long_test_skips_the_useless_normal_pass(self):
+        def pages(count):
+            out = BytesIO(); pdf = canvas.Canvas(out)
+            for _ in range(count):
+                pdf.drawString(40, 800, "x"); pdf.showPage()
+            pdf.save(); return out.getvalue()
+        for shrink, expected, fits in ((12, [2, 2, 4], True), (None, [2, 2, 2, 6], False)):
+            test, calls = self.make_test(1), []
+            first = test.variants.first()
+            for number in range(3, 7):
+                doc = Document(first.docx_file.path); doc.add_paragraph(str(number))
+                first.pk, first.variant_number = None, number
+                first.docx_file.save(f"v{number}.docx", ContentFile(fixtures.doc_bytes(doc)))
+            def convert(items):
+                calls.append(len(items))
+                return {i["key"]: pages(2 if i["docx_bytes"] == shrink else 3) for i in items}, ""
+            with patch.object(builder, "compact_question_docx", side_effect=lambda data, font: font), \
+                    patch.object(builder, "convert_docx_items_to_pdf_bytes", side_effect=convert):
+                if fits:
+                    self.assertEqual(len(PdfReader(BytesIO(builder.build_combined_questions_pdf_from_saved_variants(test))).pages), 24)
+                else:
+                    with self.assertRaises(builder.QuestionsTooLong):
+                        builder.build_combined_questions_pdf_from_saved_variants(test)
+                    plain = builder.build_combined_questions_pdf_from_saved_variants(test, include_title=False)
+                    self.assertEqual(len(PdfReader(BytesIO(plain)).pages), 18)
+            self.assertEqual(calls, expected)
 
     def test_changed_variant_reuses_other_rendered_parts(self):
         test = self.make_test(2)
